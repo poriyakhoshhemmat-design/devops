@@ -2,7 +2,7 @@
 
 # Poriya Khoshhemmat
 
-### DevOps Engineer — Linux · Containers · CI/CD · Observability · Data
+### DevOps Engineer — Linux · Containers-Orscheration · CI/CD · Observability · Database
 
 *I build the plumbing that keeps products shipping: hardened Linux hosts, reproducible pipelines, orchestrated workloads, and dashboards that actually wake someone up at 3am.*
 
