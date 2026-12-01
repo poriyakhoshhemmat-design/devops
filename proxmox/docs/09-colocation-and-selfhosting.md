@@ -77,7 +77,7 @@ One WireGuard tunnel, two purposes, and nothing else:
 | Corosync, Ceph, live migration | **no** | see the core rule above |
 | Guest application traffic | no, unless it is an explicit service | keep product traffic off the management tunnel |
 
-Practical tunnel settings (configs in `config/wireguard/`):
+Practical tunnel settings (full design in [`../wireguard/`](../wireguard)):
 
 - MTU **1420** inside the tunnel, 1500 outside; set it on the `wg0` interface and
   let guests inherit.

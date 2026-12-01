@@ -62,10 +62,11 @@ validate-iac: ## ansible syntax (7 playbooks) + tofu validate + fmt check
 	@cd $(IAC)/terraform/envs/lab && $(TOFU) init -backend=false -input=false >/dev/null && $(TOFU) validate
 	@$(TOFU) fmt -check -recursive $(IAC)/terraform && echo "  tofu fmt: clean"
 
-validate-proxmox: ## docs/config/script gates for the PVE + PBS section
-	@shellcheck --severity=warning $(PROX)/scripts/*.sh $(PROX)/storage/scripts/*.sh $(PROX)/storage/config/*.sh && echo "  shellcheck: ok"
-	@for f in $(PROX)/scripts/*.sh $(PROX)/storage/scripts/*.sh $(PROX)/storage/config/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
+validate-proxmox: ## docs/config/script gates for the PVE + PBS + wireguard section
+	@shellcheck --severity=warning $(PROX)/scripts/*.sh $(PROX)/storage/scripts/*.sh $(PROX)/storage/config/*.sh $(PROX)/wireguard/scripts/*.sh && echo "  shellcheck: ok"
+	@for f in $(PROX)/scripts/*.sh $(PROX)/storage/scripts/*.sh $(PROX)/storage/config/*.sh $(PROX)/wireguard/scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
 	@$(PROX)/scripts/check-configs.sh | tail -1
+	@$(PROX)/wireguard/scripts/wg-audit.sh | tail -1
 
 # ---------------------------------------------------------------------------
 # Convenience entry points (each project also has its own Makefile)

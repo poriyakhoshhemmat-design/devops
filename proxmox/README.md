@@ -52,6 +52,7 @@ this directory:
 | designing the cluster | [`docs/01-cluster-design.md`](docs/01-cluster-design.md) — quorum, corosync, HA, fencing, migration, failure behaviour |
 | designing the network | [`docs/02-network-design.md`](docs/02-network-design.md) — VLANs, bonds, MTU, Ceph networks, corosync rings, firewall layers, colo↔home routing |
 | choosing storage | [`storage/`](storage) — Ceph vs ZFS vs NAS, capacity math, pool/dataset design, storage runbooks |
+| connecting two sites | [`wireguard/`](wireguard) — tunnel concepts, routed (never bridged) site link, admin peers, MTU/NAT debugging |
 | planning backups | [`docs/04-backup.md`](docs/04-backup.md) — dedupe, dirty bitmaps, prune/GC/verify, retention math, restore paths |
 | designing guests | [`docs/05-guests.md`](docs/05-guests.md) — VM vs container, CPU types, ballooning, disk controllers, cloud-init, templates |
 | locking it down | [`docs/06-access-and-security.md`](docs/06-access-and-security.md) — realms, API tokens, pools, 2FA, ACME certs, firewall, hardening |
@@ -83,7 +84,7 @@ this directory:
 | `config/ha/groups.cfg`, `config/ha/resources.cfg` | placement groups, restart/relocate limits, no-failback |
 | `config/firewall/cluster.fw`, `config/firewall/host.fw` | datacenter IPSets + per-node rules |
 | `config/pbs/datastore.cfg`, `prune.cfg`, `verify.cfg`, `sync.cfg` | datastores, retention, verification, offsite sync |
-| `config/wireguard/site-colo.conf`, `site-home.conf` | site-to-site link used for management and PBS sync |
+| [`wireguard/`](wireguard) | the site-to-site link: concepts, site-to-site + remote-access design, ops, configs, audit/status scripts, runbooks |
 | `storage/config/*` | `/etc/pve/storage.cfg`, pool/dataset creation scripts, TrueNAS iSCSI settings |
 
 ## Scripts

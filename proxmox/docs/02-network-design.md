@@ -260,7 +260,7 @@ Two details that save incidents:
 
 ## Colo ↔ home: what crosses the link and what must not
 
-WireGuard site-to-site (configs in `config/wireguard/`), MTU **1420** inside the
+WireGuard site-to-site (see [`../wireguard/`](../wireguard)), MTU **1420** inside the
 tunnel (1500 − 60 IPv4/UDP overhead − slack for PPPoE).
 
 | Traffic | Crosses? | Why |

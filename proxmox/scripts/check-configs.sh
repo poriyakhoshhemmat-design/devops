@@ -23,8 +23,9 @@ for f in config/corosync.conf config/network/interfaces config/ceph/ceph.conf \
          config/ha/groups.cfg config/ha/resources.cfg config/firewall/cluster.fw \
          config/firewall/host.fw config/pbs/datastore.cfg config/pbs/prune.cfg \
          config/pbs/verify.cfg config/pbs/sync.cfg config/sdn/zones.cfg \
-         config/sdn/vnets.cfg config/wireguard/site-colo.conf \
-         config/wireguard/site-home.conf storage/config/storage.cfg; do
+         config/sdn/vnets.cfg wireguard/configs/site-colo.conf \
+         wireguard/configs/site-home.conf wireguard/configs/hub.conf \
+         wireguard/configs/road-warrior.conf storage/config/storage.cfg; do
   if [ -f "$f" ]; then ok "$f"; else bad "$f missing"; fi
 done
 
