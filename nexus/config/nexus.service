@@ -1,0 +1,45 @@
+# /etc/systemd/system/nexus.service — Nexus Repository 3 as a systemd unit.
+#
+# The original install script ships a similar unit; this one adds the limits and
+# sandboxing that matter for a long-running JVM with a database inside it.
+
+[Unit]
+Description=Nexus Repository Manager 3
+Documentation=https://help.sonatype.com/repomanager3
+After=network-online.target
+Wants=network-online.target
+# Blob store must be mounted before the process starts, or it will create an empty
+# directory and serve 404s for everything.
+RequiresMountsFor=/var/lib/nexus
+
+[Service]
+Type=simple
+User=nexus
+Group=nexus
+EnvironmentFile=/etc/nexus/nexus.env
+WorkingDirectory=/opt/nexus
+# The launcher reads NEXUS_JVM_HEAP / NEXUS_JVM_DIRECT from the environment.
+ExecStart=/opt/nexus/bin/nexus run
+# A clean stop flushes the embedded DB; do not shorten this below ~60s.
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+LimitNPROC=8192
+
+# --- sandboxing -------------------------------------------------------------
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+# Writes: data dir only. Everything else is read-only from the service's view.
+ReadWritePaths=/var/lib/nexus /var/log/nexus
+
+[Install]
+WantedBy=multi-user.target
