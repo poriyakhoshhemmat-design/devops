@@ -116,13 +116,14 @@ flowchart LR
 
 | Repository | What it is |
 |---|---|
-| `homelab-infra` | Ansible + Terraform for a reproducible multi-node lab: networking, Swarm, observability |
-| `k8s-platform` | Cluster bootstrap, Helm charts, ingress, monitoring and alerting baseline |
-| `ci-templates` | Reusable GitLab CI components: build, test, scan, deploy stages |
-| `db-ha-playbooks` | PostgreSQL streaming replication & MariaDB Galera setup, failover and restore runbooks |
-| `observability-stack` | One-command Prometheus + Grafana + Loki + exporters stack with sane defaults |
+| [`observability-stack`](https://github.com/poriyakhoshhemmat-design/observability-stack) | Prometheus + Alertmanager + Grafana + Loki in one Compose project: file-based discovery, 20 alert rules, provisioned dashboards, alert runbook |
+| [`k8s-platform`](https://github.com/poriyakhoshhemmat-design/k8s-platform) | kubeadm HA baseline: audit policy, PSA namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, upgrade/DR runbooks |
+| [`ci-templates`](https://github.com/poriyakhoshhemmat-design/ci-templates) | GitLab CI components for build, test, scan and deploy — with real convergence checks and automatic rollback |
+| [`db-ha-playbooks`](https://github.com/poriyakhoshhemmat-design/db-ha-playbooks) | PostgreSQL streaming replication and MariaDB Galera: health checks, 21 alert rules, failover and restore drills |
+| [`homelab-infra`](https://github.com/poriyakhoshhemmat-design/homelab-infra) | OpenTofu VMs on Proxmox + Ansible hardening, Docker/Swarm, kubeadm node prep, verification playbook |
 
-*These are the patterns I keep rebuilding — repos get published as they mature.*
+Each one is validated by its own checks (compose model, `promtool`, `kubeconform -strict`, `shellcheck`, `ansible-playbook --syntax-check`, `tofu validate`).
+They are private while they get polished — ask and I will grant access.
 
 ---
 
