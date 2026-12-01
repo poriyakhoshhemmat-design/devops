@@ -12,7 +12,7 @@ That is Nexus Repository. It sits between the CI runners and the world:
    ┌───────────────┐   npm / pip / maven / docker   ┌───────────────┐    ┌────────────┐
    │ ci-templates  │ ─────────────────────────────▶ │ maven-public  │───▶│ Maven Central│
    │ k8s-platform  │      (pull-through cache)      │ npm-group     │───▶│ npmjs       │
-   │ db-ha (docker)│                                │ pypi-group    │───▶│ PyPI        │
+   │ databases     │                                │ pypi-group    │───▶│ PyPI        │
    └───────────────┘ ◀── publish own packages ───── │ docker-hosted │    │ Docker Hub  │
                                                     │ raw-uploads   │    └────────────┘
                                                     └───────┬───────┘

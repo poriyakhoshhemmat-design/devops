@@ -1,6 +1,0 @@
-.env
-backups/
-*.dump
-*.sql.gz
-postgres/*.bak
-data/

@@ -1,0 +1,59 @@
+# One-node MariaDB 11.4 LTS.
+#
+# MariaDB is a fork of MySQL, and at this level the compose files look identical -
+# the differences that matter are listed in the README and are genuinely different
+# behaviour, not marketing. This one runs on 3307 by default so a host can run both
+# MySQL and MariaDB without a port fight.
+name: db-mariadb
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: mariadb-single
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      # MariaDB's image uses MARIADB_* (it still accepts MYSQL_* for compatibility;
+      # being explicit avoids the version where one of them was skipped).
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD in .env}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-app}
+      MARIADB_USER: ${MARIADB_USER:-app}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?set MARIADB_PASSWORD in .env}
+      TZ: ${TZ:-Asia/Tehran}
+    command:
+      # MariaDB 11.x: buffer pool sizing as a percentage or bytes; percentages are
+      # discouraged for predictability on a container with a memory limit.
+      - --innodb-buffer-pool-size=${MA_BUFFER_POOL:-1G}
+      - --innodb-buffer-pool-instances=1
+      - --innodb-flush-log-at-trx-commit=1
+      - --innodb-log-file-size=256M
+      - --max-connections=${MA_MAX_CONNECTIONS:-100}
+      - --table-open-cache=2000
+      - --skip-name-resolve                 # no reverse DNS per connection: real latency win
+      - --slow-query-log=1
+      - --long-query-time=${MA_LONG_QUERY_TIME:-1}
+      - --slow-query-log-file=/var/lib/mysql/slow.log
+      - --log-bin=/var/lib/mysql/mariadb-bin
+      - --expire-logs-days=7
+      - --server-id=${MA_SERVER_ID:-1}
+      - --binlog-format=ROW                 # MIXED is the default; ROW is what Galera needs
+      - --gtid-strict-mode=ON               # refuses a binlog with holes: catches broken replication early
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_uca1400_ai_ci
+    ports:
+      - "127.0.0.1:${MA_PORT:-3307}:3306"
+    volumes:
+      - mariadbdata:/var/lib/mysql
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # The MariaDB image ships healthcheck.sh: --connect proves the socket answers,
+      # --innodb_initialized proves the engine is actually up (a fresh container is
+      # "connectable" while initdb still runs).
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 45s
+
+volumes:
+  mariadbdata:

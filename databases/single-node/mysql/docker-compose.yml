@@ -1,0 +1,62 @@
+# One-node MySQL 8.4 LTS.
+#
+# 8.4 is the current LTS line. The two things that break people moving from 5.7/8.0:
+#   1. mysql_native_password is REMOVED (not deprecated) in 8.4 - old clients and
+#      old ORMs fail at handshake with "plugin 'mysql_native_password' not loaded"
+#   2. the default authentication is caching_sha2_password, which needs TLS or
+#      --get-server-public-key on the client
+# Both are visible here on purpose: fixing them at deploy time beats debugging a
+# handshake at 02:00.
+name: db-mysql
+
+services:
+  db:
+    image: mysql:8.4
+    container_name: mysql-single
+    restart: unless-stopped
+    stop_grace_period: 60s          # InnoDB flush on shutdown; 10s default is a crash
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-app}
+      # Creating an app user here means the application never connects as root.
+      MYSQL_USER: ${MYSQL_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      TZ: ${TZ:-Asia/Tehran}
+    command:
+      # Sizing for ~4 GB RAM. InnoDB is essentially all of MySQL's memory: the buffer
+      # pool caches data+index pages, so it is the single knob that matters.
+      - --innodb-buffer-pool-size=${MY_BUFFER_POOL:-1G}
+      - --innodb-buffer-pool-instances=1        # 1 instance per GB of pool
+      - --innodb-flush-log-at-trx-commit=1      # durability; 2 is faster and loses ~1s
+      - --innodb-log-file-size=256M             # larger = fewer checkpoints, slower crash recovery
+      - --innodb-redo-log-capacity=1073741824   # 8.0.30+: redo as a capacity, not files
+      - --max-connections=${MY_MAX_CONNECTIONS:-100}
+      - --table-open-cache=2000
+      - --slow-query-log=1
+      - --long-query-time=${MY_LONG_QUERY_TIME:-1}
+      - --slow-query-log-file=/var/lib/mysql/slow.log
+      # Binary log ON: needed for PITR and replication later. Costs ~1-3% write throughput.
+      - --log-bin=/var/lib/mysql/mysql-bin
+      - --binlog-expire-logs-seconds=604800     # 7 days, so the disk does not fill
+      - --server-id=${MY_SERVER_ID:-1}
+      # UTC storage, explicit session TZ: TIMESTAMP columns become predictable.
+      - --default-time-zone=+00:00
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    ports:
+      - "127.0.0.1:${MY_PORT:-3306}:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+      # .sql/.sh files here run once, in name order, on an empty data directory.
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # mysqladmin ping answers before the DB is ready to serve queries in some
+      # versions, so ping AND a real query: a healthcheck that lies is worse than none.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent && mysql -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 45s          # first boot initialises the data dir
+
+volumes:
+  mysqldata:

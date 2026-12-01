@@ -1,0 +1,14 @@
+# Secrets and generated state - never commit
+.env
+**/.env
+# The real Galera SST / proxy credential file. The .example stays tracked; this one
+# must never be, because it is the file operators actually fill in.
+**/galera-secrets.cnf
+
+# Backups are data, not source: scripts/backup.sh writes here.
+backups/
+**/backups/
+*.dump
+*.sql.gz
+*.bak
+data/

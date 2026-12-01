@@ -39,7 +39,7 @@ runbook, then the config it describes.
 | [`observability-stack/`](observability-stack) | Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
 | [`k8s-platform/`](k8s-platform) | kubeadm HA control plane (stacked etcd, audit policy, PSA admission), PSA-labelled namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, app base + staging/prod overlays, 4 runbooks | `kustomize build` → `kubeconform -strict` (19 objects), `shellcheck`, ansible syntax |
 | [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
-| [`db-ha-playbooks/`](db-ha-playbooks) | PostgreSQL 16 streaming replication (self-bootstrapping replica) + PgBouncer/Patroni configs; MariaDB 11.4 Galera 3-node with MaxScale/HAProxy; failover and restore drills | `docker compose config` (both stacks + profile), `promtool check rules` (21 rules), `shellcheck` |
+| [`databases/`](databases) | Split by topology: [`single-node/`](databases/single-node) — one-node **PostgreSQL 16**, **MySQL 8.4**, **MariaDB 11.4**, **SQL Server 2022**, each with its own tuning flags, init SQL, backup script and gotcha list; [`cluster/`](databases/cluster) — Postgres streaming + Patroni/PgBouncer, MariaDB Galera 3-node + MaxScale/HAProxy; [`runbooks/`](databases/runbooks) — failover, node recovery, restore drills | all 4 single-node stacks **started live** here (`select version()` in each README — MSSQL only after stopping the other three on this 3.9 GB host), `docker compose config` on all 8 stacks, `promtool` (21 rules), `shellcheck` |
 | [`proxmox/`](proxmox) | The virtualisation platform as a book: concepts (KVM vs LXC, pmxcfs, daemons), cluster/quorum/HA/fencing, network design (bonds, MTU, Ceph networks, corosync rings), guest design, access & hardening, operations, troubleshooting — plus [`storage/`](proxmox/storage) (Ceph vs ZFS vs NAS) and [`wireguard/`](proxmox/wireguard) (the site-to-site link), configs, audit script and 12 runbooks | `shellcheck`, 58 static config checks (`proxmox/scripts/check-configs.sh`), scripts run clean without a cluster |
 | [`silo/`](silo) | S3-compatible object storage, two sites, one namespace: object-storage concepts, erasure-set architecture and quorum maths, site topology and capacity, **site replication** vs per-bucket replication, ILM/heal/upgrades, KMS + bucket policies, application wiring, 3 runbooks | `shellcheck`, `bash -n`, JSON/YAML checks, `silo-bootstrap.sh --dry-run` |
 | [`nexus/`](nexus) | Artifact repository: proxy/hosted/group model, the exact repository inventory with group ordering as a security control, CI wiring (npm/pip/maven/docker), tasks/backup/restore, roles and content selectors, Groovy provisioning, 4 runbooks | `shellcheck`, `bash -n`, Groovy structural check (14 create calls, all guard-checked) |
@@ -83,8 +83,9 @@ make validate                       # every gate in this repo, no credentials ne
 cd observability-stack && make up     # http://localhost:3000 (admin / see .env)
 
 # databases: pick one
-cd db-ha-playbooks && make pg-up && make pg-status           # primary + replica
-cd db-ha-playbooks && make galera-up && make galera-status    # 3-node cluster
+cd databases/single-node/postgresql && docker compose up -d --wait   # one node, verified
+cd databases && make pg-up && make pg-status                  # primary + replica
+cd databases && make galera-up && make galera-status         # 3-node Galera cluster
 
 # kubernetes: bootstrap from prepared nodes
 cd k8s-platform && make platform && make addons && make apply OVERLAY=staging
@@ -121,7 +122,7 @@ cd ../../ansible && make site && make check
 | `shellcheck --severity=warning` | 15 scripts, including the replica bootstrap entrypoint |
 | `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
-| `shellcheck` + `bash -n` | 35 scripts repo-wide (21 under `proxmox/`, `silo/`, `nexus/`, `sast/`, `dast/`), plus `wg-audit.sh` (26 tunnel checks) |
+| `shellcheck` + `bash -n` | 39 scripts repo-wide (25 under `proxmox/`, `silo/`, `nexus/`, `sast/`, `dast/`, `databases/`), plus `wg-audit.sh` (26 tunnel checks) |
 | `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
 | `trivy fs` (real run) | `sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `k8s-platform/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
@@ -182,7 +183,7 @@ config checks are what tell you whether a cluster matches this design.
 observability-stack/   metrics + logs + alerting (Compose)
 k8s-platform/          cluster baseline, addons, workloads, runbooks
 ci-templates/          GitLab CI components with convergence checks
-db-ha-playbooks/       PostgreSQL streaming replication, MariaDB Galera
+databases/             single-node engines + Postgres/MariaDB clusters + drills
 proxmox/               PVE cluster + PBS concepts, configs, runbooks
 silo/                  S3 object storage: two sites, site replication, runbooks
 nexus/                 artifact repository: proxies, hosted, groups, CI wiring

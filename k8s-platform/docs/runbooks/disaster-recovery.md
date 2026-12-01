@@ -66,7 +66,8 @@ bad situation worse: remove the old member IDs first (`member list`,
 
 ## What is NOT in this repo's DR scope
 
-- **Application data**: Postgres/MariaDB clusters live in `db-ha-playbooks`.
+- **Application data**: engines live in `databases/` — single-node stacks in
+  `databases/single-node/`, HA topologies in `databases/cluster/`.
   Their restore is independent of etcd and usually the longer outage.
 - **Certificates**: a restored cluster keeps `/etc/kubernetes/pki`. If those are
   lost, `kubeadm init phase certs all` regenerates them, but every kubeconfig

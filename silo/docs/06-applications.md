@@ -7,7 +7,7 @@ rest of this monorepo, with the caveats that make each one work in practice.
 
 | Consumer | Bucket | Pattern | Notes |
 |---|---|---|---|
-| PostgreSQL backups (`pgBackRest`, `db-ha-playbooks`) | `pg-backups` | repo2 (S3) next to the local repo | write-only credentials |
+| PostgreSQL backups (`pgBackRest`, `databases/cluster/postgres`) | `pg-backups` | repo2 (S3) next to the local repo | write-only credentials |
 | MariaDB logical dumps | `mariadb-dumps` | `mariadb-dump | gzip | mc pipe` | dated keys, ILM expiry |
 | Loki / Mimir (`observability-stack`) | `logs` | native S3 block storage | versioning off, ILM expiry on |
 | Velero (`k8s-platform`) | `velero` | native S3 backend | STS credentials in k8s |
@@ -17,7 +17,7 @@ rest of this monorepo, with the caveats that make each one work in practice.
 
 ## pgBackRest: a second repository, off the cluster
 
-`db-ha-playbooks/postgres/pgbackrest.conf` already has a commented `repo2`. The
+`databases/cluster/postgres/pgbackrest.conf` already has a commented `repo2`. The
 silo is what makes it real:
 
 ```ini

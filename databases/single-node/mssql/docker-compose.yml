@@ -1,0 +1,73 @@
+# One-node SQL Server 2022 (Developer edition).
+#
+# Three things are unlike the other engines here:
+#   1. the image is amd64-only - on arm64 it needs emulation and runs ~10x slower
+#   2. there is NO /docker-entrypoint-initdb.d hook: schema bootstrap is a separate
+#      one-shot container (the `init` profile below), because the entrypoint is
+#      sqlservr itself and it never runs arbitrary scripts
+#   3. it has a hard memory floor: 2 GB, and MSSQL_MEMORY_LIMIT_MB must be at least
+#      that, or the engine refuses to start
+name: db-mssql
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: mssql-single
+    restart: unless-stopped
+    stop_grace_period: 60s          # sqlservr flushes on SIGTERM; 10s is a hard kill
+    environment:
+      ACCEPT_EULA: "Y"
+      # Complexity is enforced: 8+ chars and 3 of 4 classes, or the container exits
+      # with "Password validation failed" and no useful hint about which rule.
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env (8+ chars, 3 character classes)}
+      # Developer = full feature set, licensed for non-production. Standard/Enterprise
+      # here means the container refuses to start without a matching licence model.
+      MSSQL_PID: ${MSSQL_PID:-Developer}
+      MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-2048}
+      MSSQL_TCP_PORT: ${MSSQL_TCP_PORT:-1433}
+      TZ: ${TZ:-Asia/Tehran}
+    ports:
+      - "127.0.0.1:${MSSQL_PORT:-1433}:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    # 2 GB is both the documented floor and the sane default here; SQL Server sizes
+    # its plan cache and buffer pool against the *host*, so a container without this
+    # limit will happily claim everything and get OOM-killed by the kernel.
+    mem_limit: ${MSSQL_MEM_LIMIT:-3g}
+    healthcheck:
+      # -C trusts the self-signed cert (there is no TLS chain in a lab container),
+      # -b makes sqlcmd exit non-zero on error, -o /dev/null keeps logs clean.
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S 127.0.0.1 -U sa -P "$$MSSQL_SA_PASSWORD" -C -b -Q "SELECT 1" -o /dev/null || /opt/mssql-tools/bin/sqlcmd -S 127.0.0.1 -U sa -P "$$MSSQL_SA_PASSWORD" -b -Q "SELECT 1" -o /dev/null
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s           # first boot creates master/model/msdb/tempdb
+
+  # One-shot schema bootstrap. Run it explicitly:
+  #   docker compose --profile init run --rm init
+  # It is a profile, not part of `up`, so a restart of the database never re-runs
+  # DDL by accident - the failure mode that makes MySQL init scripts scary.
+  init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: ["init"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
+    volumes:
+      - ./init:/init:ro
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        [ -x "$$SQLCMD" ] || SQLCMD=/opt/mssql-tools/bin/sqlcmd
+        "$$SQLCMD" -S db -U sa -P "$$MSSQL_SA_PASSWORD" -C -b -i /init/01-init.sql
+        echo "init: done"
+
+volumes:
+  mssql_data:

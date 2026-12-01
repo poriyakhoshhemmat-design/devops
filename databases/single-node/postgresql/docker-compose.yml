@@ -1,0 +1,75 @@
+# One-node PostgreSQL 16 for a lab, a small service, or the "before" of a migration.
+#
+# The whole file is deliberately one service. Everything that matters is in the
+# command line below: a stock postgres image with default settings is tuned for a
+# 1990s workstation (shared_buffers=128MB) and will be slow for no visible reason.
+name: db-postgresql
+
+services:
+  db:
+    image: postgres:16.4-alpine
+    container_name: pg-single
+    restart: unless-stopped
+    stop_grace_period: 30s          # let CHECKPOINT + shutdown complete
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      # `:?` = refuse to start without it. A database that silently boots with a
+      # default password is worse than one that fails loudly.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Initdb locale: UTF8 with C collation is fast and index-friendly; use
+      # en_US.utf8 if you need locale-aware ORDER BY on text.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+      PGDATA: /var/lib/postgresql/data/pgdata   # subdir: the volume root stays writable
+      TZ: ${TZ:-Asia/Tehran}
+    command:
+      - postgres
+      # Sizing rule of thumb for one node with ~4 GB RAM:
+      #   shared_buffers   = 25% of RAM
+      #   effective_cache  = 50-75% of RAM (a hint, not an allocation)
+      #   work_mem         = per sort/hash node; 8MB is safe for 100 connections
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-100}
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - wal_compression=on
+      # Log anything slower than 1s: the cheapest performance monitoring there is.
+      - -c
+      - log_min_duration_statement=${PG_LOG_SLOW_MS:-1000}
+      - -c
+      - log_checkpoints=on
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.max=10000
+    ports:
+      # Bound to loopback: a DB port on 0.0.0.0 is how a lab gets mined. Applications
+      # on the same host reach it over the docker network by service name, not this
+      # published port.
+      - "127.0.0.1:${PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Scripts here run ONCE, in name order, on an empty data dir. They are not
+      # migrations: on an existing volume this directory is never read again.
+      - ./init:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb                 # parallel query workers use /dev/shm
+    healthcheck:
+      # pg_isready only proves the server accepts connections - that is exactly what
+      # a healthcheck should prove. It does not prove the app's schema exists.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-app} -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  # A named volume, not a bind mount: bind mounts inherit host uid/gid and are the
+  # number one cause of "permission denied" on /var/lib/postgresql/data.
+  pgdata:
