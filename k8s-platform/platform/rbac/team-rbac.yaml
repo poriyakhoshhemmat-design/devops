@@ -1,5 +1,14 @@
 # Team access model: namespaced write access, cluster-wide read.
 # Bind the group to real people in the IdP - groups beat per-user bindings.
+#
+# This file was scanned by Trivy (see ../../sast/trivy/README.md) and three real
+# issues were fixed as a result:
+#   1. cluster-viewer had resources: ["*"] -> read access to every Secret in the
+#      cluster, and it would keep growing as new API groups appeared. Now explicit.
+#   2. the developer role could read one Secret. The app reads it through its own
+#      ServiceAccount; developers do not need it at all. Removed.
+#   3. pods/exec and port-forward were in the everyday developer role. Moved to a
+#      separate `debugger` role that is bound deliberately, per incident.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -9,16 +18,14 @@ metadata:
     app.kubernetes.io/part-of: platform
 rules:
   - apiGroups: ["", "apps", "batch", "autoscaling", "policy", "networking.k8s.io"]
-    resources: ["pods", "pods/log", "pods/exec", "deployments", "replicasets", "statefulsets", "jobs", "cronjobs", "services", "configmaps", "horizontalpodautoscalers", "poddisruptionbudgets", "ingresses", "networkpolicies"]
+    resources: ["pods", "pods/log", "deployments", "replicasets", "statefulsets", "jobs", "cronjobs", "services", "configmaps", "horizontalpodautoscalers", "poddisruptionbudgets", "ingresses", "networkpolicies"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["get", "list", "watch"]
-  # Secrets: read names only, never contents. Rotate via the platform team.
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["get", "list"]
-    resourceNames: ["demo-api-db"]
+  # No `secrets` rule on purpose. A workload reads its own secret through its
+  # ServiceAccount; a human reading Secret contents is an escalation primitive
+  # (KSV-0113) and belongs in a break-glass role, not in everyday access.
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -36,6 +43,25 @@ roleRef:
   name: developer
   apiGroup: rbac.authorization.k8s.io
 ---
+# Break-glass: shell into a pod. NOT bound by default and NOT part of `developer`.
+# Binding it is a decision with an owner and an end time, because pods/exec on a pod
+# with a privileged ServiceAccount is the shortest path to cluster-admin (KSV-0053).
+# If you need this permanently, you need a debug sidecar in the deployment instead.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: debugger
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: [""]
+    resources: ["pods/exec", "pods/portforward", "pods/attach"]
+    verbs: ["create", "get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
 # Cluster-wide read-only, for on-call engineers.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -44,8 +70,32 @@ metadata:
   labels:
     app.kubernetes.io/part-of: platform
 rules:
-  - apiGroups: ["", "apps", "batch", "autoscaling", "policy", "networking.k8s.io", "storage.k8s.io", "cert-manager.io"]
-    resources: ["*"]
+  # Explicit resource lists, never "*". A wildcard silently includes secrets, and
+  # every new API group added to the cluster inherits read access without anyone
+  # deciding it (KSV-0046, found as CRITICAL by Trivy).
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "endpoints", "endpointslices", "configmaps", "events", "nodes", "namespaces", "persistentvolumeclaims", "persistentvolumes", "replicationcontrollers", "resourcequotas", "limitranges"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "ingressclasses", "networkpolicies"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses", "csidrivers", "csinodes", "volumeattachments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates", "certificaterequests", "issuers", "clusterissuers", "orders", "challenges"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["metrics.k8s.io"]
     resources: ["pods", "nodes"]

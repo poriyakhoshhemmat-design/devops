@@ -1,0 +1,25 @@
+# scope/local.yaml — the only target the CI stack is allowed to attack.
+#
+# A scope file is read by scripts/zap-scan.sh before ANY traffic is sent. No scope
+# file, no scan: an active scan is an attack and needs a name attached to it.
+environment: local
+owner: platform
+authorized_by: poriya
+# Hard stop: the script refuses to run after this date, so authorisation cannot
+# silently outlive the project it was granted for.
+authorized_until: 2027-12-31
+targets:
+  - http://localhost:8080
+  - http://127.0.0.1:8080
+# Active scanning is allowed because this stack is ephemeral and synthetic.
+active_scanning: true
+rate_limit_rps: 5
+exclude_paths:
+  - /api/webhooks/.*        # would fire real mail if the service is wired to one
+  - /healthz
+maintenance_window: "any - local stack"
+emergency_contact: platform@example.com
+# Accounts for authenticated scans. Synthetic data only; see docs/authorized-testing.md.
+accounts:
+  scan-a: ${SCAN_PASSWORD}
+  scan-b: ${SCAN_B_PASSWORD}

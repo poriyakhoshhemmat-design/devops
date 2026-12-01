@@ -1,0 +1,66 @@
+# trivy.yaml — the scanner config used by scripts/trivy-scan.sh
+#
+# Deliberately conservative: gate on what a developer can fix in this MR, report the
+# rest. Every key here maps to a `trivy` flag; override per invocation with flags
+# (flags win over the config file).
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+  # Never scan these: they are generated, vendored, or contain intentional fixtures.
+  skip-dirs:
+    - .git
+    - node_modules
+    - .terraform
+    - "**/vendor"
+  skip-files:
+    - "**/*.min.js"
+
+# Only these gate the build. Medium/Low are reported nightly.
+severity:
+  - CRITICAL
+  - HIGH
+
+# A gate that exits 0 is a linter, not a gate.
+exit-code: 1
+
+# The MR gate ignores CVEs with no fixed version (nothing the author can do here).
+# The nightly job overrides this with --ignore-unfixed=false so exposure is visible.
+ignore-unfixed: true
+
+format: table
+# scripts/trivy-scan.sh overrides this with json+path for the artefact
+
+cache:
+  # Mount this in CI: without a cache every run re-downloads the vulnerability DB.
+  dir: /cache/trivy
+  ttl: 24h
+
+db:
+  # Air-gapped: set true and mirror the DB (see README "Gating recipes").
+  skip-update: false
+  repositories:
+    - ghcr.io/aquasecurity/trivy-db
+
+vulnerability:
+  # Show the fixed version so the developer knows what to bump to.
+  ignore-status:
+    - end_of_life
+
+misconfiguration:
+  # Only real failures: non-failures are a "best practice" report, not a gate.
+  include-non-failures: false
+
+secret:
+  # Adding length/entropy thresholds causes false negatives; leave defaults.
+  config: ""
+
+license:
+  # Not gating licence compliance yet: flip to true and set forbidden licences when
+  # the legal position is written down, not before.
+  full: false
+
+# Respect the expiring suppressions. Path is relative to the working directory,
+# which scripts/trivy-scan.sh sets to sast/trivy/ - so it must include config/.
+ignorefile: config/.trivyignore.yaml

@@ -1,0 +1,94 @@
+# .trivyignore.yaml — suppressions that expire.
+#
+# Every entry needs: what (id), why (statement), who (owner), until (expired_at).
+# Trivy drops an entry after `expired_at`, so a forgotten suppression becomes a
+# finding again instead of permanent policy.
+#
+# The entries below are the residue of a real scan of this repository. Trivy found
+# 8 misconfigurations; 3 were fixed in code (see k8s-platform/platform/rbac/
+# team-rbac.yaml), the rest are deliberate design choices recorded here with a
+# date, not errors switched off.
+
+# Rule: add an entry only for a finding a scan actually produced, with the id and
+# path from that report. No speculative entries - they hide future real findings.
+misconfigurations:
+  - id: KSV-0125
+    paths:
+      - "k8s-platform/apps/base/deployment.yaml"
+    statement: >-
+      "Untrusted registry" false positive: ghcr.io is the registry this repo pulls
+      from. Trivy 0.77 has no trusted-registry allowlist flag, so the rule cannot be
+      configured; upstream issue linked in sast/trivy/README.md.
+    owner: platform
+    expired_at: 2027-06-30
+
+  - id: KSV-0048
+    paths:
+      - "k8s-platform/platform/rbac/team-rbac.yaml"
+    statement: >-
+      Developer Role: create/update/delete workloads in its own namespace is the
+      definition of the role. Guarded by PSA (restricted), ResourceQuota,
+      LimitRange and a default-deny NetworkPolicy - not by RBAC.
+    owner: platform
+    expired_at: 2027-06-30
+
+  - id: KSV-0049
+    paths:
+      - "k8s-platform/platform/rbac/team-rbac.yaml"
+    statement: >-
+      Developer Role writes ConfigMaps in its own namespace: that is how app config
+      ships here (GitOps). Secrets are not in the role at all.
+    owner: platform
+    expired_at: 2027-06-30
+
+  - id: KSV-0056
+    paths:
+      - "k8s-platform/platform/rbac/team-rbac.yaml"
+    statement: >-
+      Developer Role owns Service/Ingress/NetworkPolicy in its namespace. Cross-
+      namespace traffic is still denied by the namespace's default-deny policy,
+      which the Role can only weaken inside its own namespace.
+    owner: platform
+    expired_at: 2027-06-30
+
+  - id: KSV-0042
+    paths:
+      - "k8s-platform/platform/rbac/team-rbac.yaml"
+    statement: >-
+      Deleting pod logs is part of "clean up my own namespace". Logs are shipped off
+      cluster by the observability stack before the pod is gone.
+    owner: platform
+    expired_at: 2027-06-30
+
+  - id: KSV-0053
+    paths:
+      - "k8s-platform/platform/rbac/team-rbac.yaml"
+    statement: >-
+      The `debugger` Role is deliberately not bound to anyone; it exists so binding
+      pods/exec is an explicit, reviewable act. Accepted risk, re-reviewed monthly.
+    owner: platform
+    expired_at: 2027-06-30
+
+vulnerabilities:
+  # No entries today. Shape only, so the next person does not invent their own:
+  # - id: CVE-2024-00000
+  #   paths:
+  #     - "usr/lib/x86_64-linux-gnu/libfoo.so"
+  #   statement: >-
+  #     Not reachable: the affected path is only used by the test harness, which is
+  #     not in the runtime image.
+  #   owner: team-payments
+  #   expired_at: 2027-03-31
+  []
+
+secrets:
+  # Never suppress a secret finding with an ignore entry. Rotate the credential,
+  # then remove it from history. The only exception is a fixture with an obviously
+  # fake value:
+  # - id: generic-api-key
+  #   paths:
+  #     - "sast/**/fixtures/**"
+  #   statement: "test fixture with an invalid key"
+  #   owner: platform
+  #   expired_at: 2027-06-30
+  []

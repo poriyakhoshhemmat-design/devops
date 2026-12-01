@@ -1,0 +1,77 @@
+# zap-rules.tsv — alert thresholds. Consumed by the `-py` wrappers as `-c <file>`.
+#
+# Format: <ruleId>	<action>	[url regex]	[description]
+#   FAIL   -> exit code 2 (blocks the pipeline)
+#   WARN   -> exit code 1 (visible; -I makes it pass)
+#   IGNORE -> not reported
+#   INFO   -> reported as information only
+#
+# Rule ids are stable across ZAP versions; the comments are so nobody has to look up
+# "10038" ever again. Tuning here is not "turning off noise" - it is declaring which
+# findings this application must not ship with.
+#
+# No rule is set to IGNORE without a compensating control named in the comment.
+
+10038	FAIL		Content Security Policy (CSP) Header Not Set
+10020	FAIL		Anti-clickjacking Header (X-Frame-Options / CSP frame-ancestors) missing
+10063	FAIL		Permissions Policy Header Not Set
+10021	IGNORE		X-Content-Type-Options: set by the ingress, verified by a header test
+10035	FAIL		Strict-Transport-Security Header Not Set
+10011	FAIL		Cookie Without Secure Flag
+10010	FAIL		Cookie No HttpOnly Flag
+10029	FAIL		Cookie with SameSite=None but without Secure
+10054	FAIL		Cookie with SameSite attribute missing
+10017	FAIL		Cross-Domain JavaScript Source File Inclusion (third-party script without SRI)
+10098	FAIL		Cross-Domain Misconfiguration (permissive CORS)
+10109	FAIL		Modern Web Application: source map / debug artefact exposed
+10096	FAIL		Timestamp Disclosure (leaks build time and server clock)
+10023	FAIL		Information Disclosure - Debug Error Messages
+10106	FAIL		HTTP Only Site (plaintext endpoint serving an HTTPS app)
+10062	FAIL		PII Disclosure in a response body
+10033	WARN		Directory Browsing
+10045	WARN		Source Code Disclosure - /WEB-INF
+10095	WARN		Backup File Disclosure (.bak/.old/.zip reachable)
+40012	FAIL		Cross Site Scripting (Reflected)
+40014	FAIL		Cross Site Scripting (Persistent)
+40016	FAIL		Cross Site Scripting (Persistent) - Prime
+40017	FAIL		Cross Site Scripting (Persistent) - Spider
+40018	FAIL		SQL Injection
+40019	FAIL		SQL Injection - MySQL
+40020	FAIL		SQL Injection - Hypersonic SQL
+40021	FAIL		SQL Injection - Oracle
+40022	FAIL		SQL Injection - PostgreSQL
+40024	FAIL		SQL Injection - SQLite
+40026	FAIL		Cross Site Scripting (DOM Based)
+40028	FAIL		ELMAH Information Leak
+40029	FAIL		Trace.axd Information Leak
+40031	FAIL		LDAP Injection
+40032	FAIL		.htaccess Information Leak
+40034	FAIL		.htaccess Bypass
+40035	FAIL		Remote OS Command Injection
+40036	FAIL		Remote OS Command Injection (blind)
+40037	WARN		Perl Code Injection
+40038	WARN		PHP Code Injection
+40039	WARN		Ruby Code Injection
+40040	WARN		Python Code Injection
+40041	WARN		Shell Command Injection (blind)
+40042	WARN		Remote File Inclusion
+40043	FAIL		Server-Side Request Forgery (SSRF)
+40044	FAIL		Server-Side Code Injection
+40045	FAIL		Spring4Shell
+90019	FAIL		Server-Side Code Injection (expression language)
+90020	FAIL		Remote OS Command Injection (log4shell)
+90022	FAIL		Application Error Disclosure
+90023	FAIL		XML External Entity Attack (XXE)
+90024	FAIL		Generic Padding Oracle
+90025	FAIL		Expression Language Injection
+90026	FAIL		SOAP Action Spoofing
+90027	FAIL		Unencrypted View State
+90028	FAIL		Insecure HTTP Method (PUT/DELETE allowed unauthenticated)
+90029	FAIL		SOAP XML Injection
+90030	FAIL		WSDL File Detection (leaks internal endpoints)
+90033	FAIL		HTTP Parameter Pollution
+# Third-party / no-control-over rule: reported as information, tracked manually.
+10015	INFO		Incomplete or No Cache-control and Pragma HTTP Header Set
+10036	INFO		HTTP Server Response Header (version disclosure behind the CDN)
+# Killed deliberately: fires on every OpenAPI docs page, which is intentional here.
+10112	IGNORE		Content-Type Header Missing on an API response (detected by integration tests)

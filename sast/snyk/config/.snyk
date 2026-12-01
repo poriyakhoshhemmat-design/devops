@@ -1,0 +1,43 @@
+# .snyk — in-repo policy. Committed, reviewed, and every ignore expires.
+#
+# Two rules:
+#   1. every ignore carries `reason` + `expires`; Snyk stops honouring it after that
+#   2. no ignore for a fixable High/CRITICAL in runtime scope
+#
+# Reference: https://docs.snyk.io/managing-risk/ignore-vulnerabilities/vulnerability-policy
+version: v1.25.1
+patch: {}
+
+language-settings:
+  javascript:
+    # Do not scan generated bundles; they duplicate the lockfile findings.
+    exclude:
+      - "**/dist/**"
+      - "**/*.min.js"
+  python:
+    # Snyk needs the resolved set, not the abstract requirements file.
+    pip:
+      allow-unresolved: false
+
+# One worked example. The comment is the point: what class of finding earns an
+# ignore here. Remove it once the real list is populated - an entry for a finding
+# that does not exist hides the day it appears.
+ignore:
+  SNYK-JS-LODASH-567746:
+    - "*":
+        reason: >-
+          Not reachable: the affected merge/defaults path is used only by the
+          docs generator, which never runs in the deployed image and never handles
+          untrusted input. Verified by grepping the call graph in the image.
+        expires: 2027-03-31T00:00:00.000Z
+        created: 2025-12-01T00:00:00.000Z
+        reasonType: not-vulnerable
+        disregardIfFixable: true
+
+exclude:
+  global:
+    # Generated, vendored, or third-party code: fix at the source, not here.
+    - "**/node_modules/**"
+    - "**/vendor/**"
+    - "**/.terraform/**"
+    - "**/test/fixtures/**"

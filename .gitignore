@@ -28,3 +28,19 @@ __pycache__/
 *.pyc
 .DS_Store
 /tmp/
+
+# Scanner artefacts - reports are produced per run and belong in the CI artefact
+# store, not in git. The cache alone is hundreds of MB.
+.trivy-cache/
+**/.trivy-cache/
+sast/trivy/reports/
+dast/owasp-zap/reports/
+dast/reports/
+**/sbom-*.cdx.json
+**/coverage.xml
+**/lcov.info
+**/coverage.out
+
+# ZAP leaves its session database next to the working directory
+**/zap.session
+**/.zap/

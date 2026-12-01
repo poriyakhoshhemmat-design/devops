@@ -1,0 +1,129 @@
+# zap-automation.yaml — the full plan: context, auth, spiders, active scan, report.
+#
+# Run with the automation framework (ZAP 2.13+):
+#   zap.sh -cmd -autorun config/zap-automation.yaml
+#   docker run --rm -v "$PWD:/zap/wrk:rw" ghcr.io/zaproxy/zap-stable \
+#     zap.sh -cmd -autorun /zap/wrk/config/zap-automation.yaml
+#
+# Why the automation framework instead of zap-full-scan.py: this is the only way to
+# declare authentication, a verification URL, per-rule time bounds and a report in one
+# versioned file. The `-py` wrappers are fine for a baseline; they cannot log in.
+#
+# Replace ${TARGET}, ${SCAN_USER}, ${SCAN_PASSWORD} at run time (envsubst) - see
+# scripts/zap-scan.sh --mode plan. Never commit a real password here.
+env:
+  contexts:
+    - name: staging
+      urls:
+        - "${TARGET}"
+      includePaths:
+        - "${TARGET}.*"
+      excludePaths:
+        # Never attack these: they charge money, send mail, or are third-party.
+        - "${TARGET}/api/billing.*"
+        - "${TARGET}/api/webhooks.*"
+        - "${TARGET}/healthz"
+      authentication:
+        # JSON login: POST /api/login {"user":..., "pass":...} -> session cookie.
+        # Form login: method: form + loginPageUrl/loginPage...; IdP token: method:
+        # script with a template. One method configured properly beats four half-done.
+        method: json
+        parameters:
+          loginUrl: "${TARGET}/api/login"
+          loginRequestData: '{"user":"${SCAN_USER}","pass":"${SCAN_PASSWORD}"}'
+        verification:
+          # Proves the session is authenticated BEFORE any scan job runs. If this
+          # fails ZAP aborts - a silently logged-out scan reports the login page.
+          method: response
+          pollEachResponse: false
+          # Single-quoted YAML: the backslashes are literal, and these are the JSON
+          # fragments the test endpoint returns on success / failure.
+          loggedInRegex: '\{"authenticated":true\}'
+          loggedOutRegex: '\{"error":"unauthenticated"\}'
+      sessionManagement:
+        # Cookie-based: ZAP tracks the session cookie. A Bearer token needs
+        # method: httpAuth or a replacer rule instead.
+        method: cookie
+      users:
+        - name: scan-a
+          credentials:
+            username: "${SCAN_USER}"
+            password: "${SCAN_PASSWORD}"
+      technology:
+        # Narrow the rule set to the stack actually deployed: fuzzing PHP payloads at
+        # a Go service spends half the scan budget on noise.
+        exclude: []
+  parameters:
+    # Fail the run on a job error. The whole point: a broken scan must not look clean.
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  # 1. Passive scan config: bound the noise before it starts.
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10          # >10 of the same alert is one fix, not ten
+      scanOnlyInScope: true
+      maxBodySizeInBytesToScan: 4096
+
+  # 2. Spider (traditional): follows links and forms.
+  - type: spider
+    parameters:
+      context: staging
+      user: scan-a
+      url: "${TARGET}"
+      maxDuration: 5                # minutes
+      maxDepth: 5
+      acceptCookies: true
+
+  # 3. Ajax spider: the SPA routes a link spider cannot see. Slow, so bounded.
+  - type: spiderAjax
+    parameters:
+      context: staging
+      user: scan-a
+      url: "${TARGET}"
+      maxDuration: 5
+      browserId: firefox-headless
+
+  # 4. Let the passive scanner drain before the active scan adds traffic.
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 10
+
+  # 5. Active scan: the part that actually sends payloads.
+  #    Every rule is time-boxed so one pathological endpoint cannot hang the run.
+  - type: activeScan
+    parameters:
+      context: staging
+      user: scan-a
+      policy: Default Policy
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 45
+      threadPerHost: 2              # 2, not 20: this is staging, not a load test
+      delayInMs: 100                # ~10 req/s ceiling with 2 threads
+      injectPluginIdInHeader: false # do not advertise the scanner to the WAF
+      handleAntiCSRFTokens: true
+
+  # 6. Reports: JSON for CI, HTML for humans. The caller dates the directory.
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk/reports
+      reportFile: report.json
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk/reports
+      reportFile: report.html
+
+# Alert thresholds: same intent as config/zap-rules.tsv, but as a job so the plan is
+# self-contained. Uncomment when you prefer this over `-c rules.tsv`:
+#
+#   - type: alertFilter
+#     parameters:
+#       deleteGlobalAlerts: false
+#     alertFilters:
+#       - ruleId: 10021
+#         newRisk: "False Positive"
+#         context: staging

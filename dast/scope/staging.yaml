@@ -1,0 +1,25 @@
+# scope/staging.yaml — a real-ish environment: more rules apply.
+environment: staging
+owner: platform
+authorized_by: poriya
+authorized_until: 2027-06-30
+targets:
+  - https://staging.example.com
+active_scanning: true            # staging is ours, disposable, synthetic data
+rate_limit_rps: 5
+exclude_paths:
+  - /api/billing/.*              # third-party payment sandbox: NOT ours to attack
+  - /api/webhooks/.*             # sends real mail
+  - /api/invite/.*               # sends real mail
+  - /healthz
+  - /metrics                     # scraper endpoint, no user input
+maintenance_window: "02:00-05:00 Asia/Tehran"
+emergency_contact: platform@example.com
+accounts:
+  scan-a: ${SCAN_PASSWORD}
+  scan-b: ${SCAN_B_PASSWORD}
+# Notes that belong with the authorisation, not in a chat thread:
+notes: >-
+  Scans run from the 10.40.0.0/16 management network only, and that source IP is
+  allowlisted on the staging ingress. Production is never an active-scan target:
+  the passive scan runs against the same app post-deploy instead.

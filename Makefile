@@ -13,9 +13,12 @@ IAC := infrastructure-as-code
 PROX := proxmox
 SILO := silo
 NEXUS := nexus
+SAST := sast
+DAST := dast
 
 .PHONY: help validate \
         validate-observability validate-k8s validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
+        validate-sast validate-dast \
         up-observability pg-up pg-status galera-up galera-status clean
 
 help: ## show this help
@@ -25,7 +28,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus ## run every validation gate in the repo
+validate: validate-observability validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-sast validate-dast ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -77,6 +80,17 @@ validate-silo: ## object storage scripts + policies + KES config
 	@python3 -c "import yaml; yaml.safe_load(open('$(SILO)/config/kes-config.yaml'))" && echo "  kes config: ok"
 	@if command -v mc >/dev/null 2>&1; then $(SILO)/scripts/silo-bootstrap.sh --dry-run >/dev/null && echo "  bootstrap dry-run: clean"; else echo "  bootstrap dry-run: SKIP (mc not installed)"; fi
 
+validate-sast: ## shells + configs + "can this gate actually fail" checks
+	@shellcheck --severity=warning $(SAST)/*/scripts/*.sh $(SAST)/sonarqube/config/*.sh && echo "  shellcheck: ok"
+	@for f in $(SAST)/*/scripts/*.sh $(SAST)/sonarqube/config/*.sh; do bash -n "$$f" || exit 1; done
+	@python3 $(SAST)/scripts/check-configs.py
+
+validate-dast: ## shells + plans + the authorisation gate matrix (no traffic sent)
+	@shellcheck --severity=warning $(DAST)/owasp-zap/scripts/*.sh && echo "  shellcheck: ok"
+	@for f in $(DAST)/owasp-zap/scripts/*.sh; do bash -n "$$f" || exit 1; done
+	@python3 $(DAST)/scripts/check-dast-configs.py
+	@$(MAKE) -C $(DAST) scope-tests
+
 validate-nexus: ## artifact repository scripts + Groovy provisioning structure
 	@shellcheck --severity=warning $(NEXUS)/scripts/*.sh && echo "  shellcheck: ok"
 	@for f in $(NEXUS)/scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
@@ -99,6 +113,9 @@ galera-up: ## start the MariaDB Galera cluster
 
 galera-status: ## wsrep membership, queue, flow control
 	@$(MAKE) -C $(DB) galera-status
+
+trivy-scan: ## scan this repo with trivy (no account needed; the only one that always runs)
+	@$(SAST)/trivy/scripts/trivy-scan.sh fs .
 
 nexus-audit: ## read-only artifact repository health (needs NEXUS_ADMIN_PASSWORD)
 	@$(NEXUS)/scripts/nexus-audit.sh
