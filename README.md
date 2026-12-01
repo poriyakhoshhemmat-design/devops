@@ -40,7 +40,7 @@ runbook, then the config it describes.
 | [`k8s-platform/`](k8s-platform) | kubeadm HA control plane (stacked etcd, audit policy, PSA admission), PSA-labelled namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, app base + staging/prod overlays, 4 runbooks | `kustomize build` → `kubeconform -strict` (19 objects), `shellcheck`, ansible syntax |
 | [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
 | [`db-ha-playbooks/`](db-ha-playbooks) | PostgreSQL 16 streaming replication (self-bootstrapping replica) + PgBouncer/Patroni configs; MariaDB 11.4 Galera 3-node with MaxScale/HAProxy; failover and restore drills | `docker compose config` (both stacks + profile), `promtool check rules` (21 rules), `shellcheck` |
-| [`homelab-infra/`](homelab-infra) | OpenTofu VMs on Proxmox, Ansible hardening (sshd validated before restart, ufw before enable, chrony, fail2ban), Docker + Swarm, kubeadm node prep, verification playbook | `ansible-playbook --syntax-check` (7 playbooks), `tofu init`/`validate`/`fmt -check` |
+| [`infrastructure-as-code/`](infrastructure-as-code) | Two clean halves: [`terraform/`](infrastructure-as-code/terraform) provisions Proxmox VMs, [`ansible/`](infrastructure-as-code/ansible) configures them (sshd validated before restart, ufw before enable, chrony, fail2ban, Docker, Swarm, kubeadm prep, verification) | `ansible-playbook --syntax-check` (7 playbooks), `tofu init`/`validate`/`fmt -check` |
 | [`docs/stack-matrix.md`](docs/stack-matrix.md) | What "set up" actually includes per stack — host hardening, Swarm update policies, kubeadm HA, pipeline shape, Prometheus design, Postgres/MariaDB HA | scope document / definition of done |
 
 ## Architecture
@@ -57,9 +57,9 @@ flowchart LR
     swarm --> pg[(PostgreSQL<br/>primary + standby)]
     k8s --> pg
     pg --> galera[(MariaDB Galera<br/>3 node)]
-    homelab[homelab-infra<br/>OpenTofu + Ansible] -.provisions.-> swarm
-    homelab -.provisions.-> k8s
-    homelab -.provisions.-> obs[observability-stack]
+    iac[infrastructure-as-code<br/>terraform → VMs, ansible → hosts] -.provisions.-> swarm
+    iac -.provisions.-> k8s
+    iac -.configures.-> obs[observability-stack]
     swarm -.metrics/logs.-> obs
     k8s -.metrics/logs.-> obs
     pg -.exporters.-> obs
@@ -81,9 +81,9 @@ cd db-ha-playbooks && make galera-up && make galera-status    # 3-node cluster
 # kubernetes: bootstrap from prepared nodes
 cd k8s-platform && make platform && make addons && make apply OVERLAY=staging
 
-# infrastructure: VMs, then configuration
-cd homelab-infra/terraform/envs/lab && tofu init && tofu apply
-cd homelab-infra && make site && make check
+# infrastructure: VMs first, then configuration
+cd infrastructure-as-code/terraform/envs/lab && tofu init && tofu apply
+cd ../../ansible && make site && make check
 ```
 
 ## Validation
@@ -146,7 +146,9 @@ observability-stack/   metrics + logs + alerting (Compose)
 k8s-platform/          cluster baseline, addons, workloads, runbooks
 ci-templates/          GitLab CI components with convergence checks
 db-ha-playbooks/       PostgreSQL streaming replication, MariaDB Galera
-homelab-infra/         OpenTofu VMs + Ansible hardening and orchestration
+infrastructure-as-code/
+  terraform/           VMs, disks, NICs, static IPs (OpenTofu)
+  ansible/             hardening, Docker, Swarm, kubeadm prep, verification
 docs/stack-matrix.md   per-stack definition of done
 Makefile               validate every gate; convenience entry points
 ```

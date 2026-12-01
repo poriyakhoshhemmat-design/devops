@@ -5,7 +5,7 @@
 # no manual clicking, no per-host drift.
 resource "proxmox_virtual_environment_vm" "this" {
   name        = var.name
-  description = "Managed by OpenTofu (homelab-infra). Changes will be reverted."
+  description = "Managed by OpenTofu (infrastructure-as-code). Changes will be reverted."
   node_name   = var.node_name
   vm_id       = var.vm_id
   tags        = var.tags

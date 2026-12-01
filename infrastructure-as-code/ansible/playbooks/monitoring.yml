@@ -11,17 +11,21 @@
     - role: ../roles/node_exporter
 
   vars:
-    observability_repo: "git@github.com:poriyakhoshhemmat-design/observability-stack.git"
-    observability_dir: /opt/observability-stack
-    observability_branch: main
+    # The stack lives inside the devops monorepo - one clone, one source of truth.
+    # The repository is private: the deploying user needs an SSH key with access.
+    monorepo_repo: "git@github.com:poriyakhoshhemmat-design/devops.git"
+    monorepo_dir: /opt/devops
+    monorepo_branch: main
+    observability_dir: "{{ monorepo_dir }}/observability-stack"
 
   tasks:
-    - name: Fetch the observability stack
+    - name: Fetch the monorepo (observability-stack lives in it)
       ansible.builtin.git:
-        repo: "{{ observability_repo }}"
-        dest: "{{ observability_dir }}"
-        version: "{{ observability_branch }}"
+        repo: "{{ monorepo_repo }}"
+        dest: "{{ monorepo_dir }}"
+        version: "{{ monorepo_branch }}"
         force: true
+        accept_hostkey: true
       become_user: "{{ docker_users[0] }}"
 
     - name: Warn when .env is still the sample

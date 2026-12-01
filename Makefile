@@ -9,10 +9,10 @@ OBS := observability-stack
 K8S := k8s-platform
 CI := ci-templates
 DB := db-ha-playbooks
-HL := homelab-infra
+IAC := infrastructure-as-code
 
 .PHONY: help validate \
-        validate-observability validate-k8s validate-ci validate-db validate-homelab \
+        validate-observability validate-k8s validate-ci validate-db validate-iac \
         up-observability pg-up pg-status galera-up galera-status clean
 
 help: ## show this help
@@ -22,7 +22,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-db validate-k8s validate-ci validate-homelab ## run every validation gate in the repo
+validate: validate-observability validate-db validate-k8s validate-ci validate-iac ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -52,14 +52,14 @@ validate-k8s: ## render overlays and schema-validate every object
 validate-ci: ## component shape, inline shell, yaml
 	@bash $(CI)/scripts/validate.sh
 
-validate-homelab: ## ansible syntax on every playbook, then tofu validate
-	@cd $(HL) && for p in playbooks/*.yml; do \
-		printf '  %-22s' "$$(basename $$p)"; \
+validate-iac: ## ansible syntax (7 playbooks) + tofu validate + fmt check
+	@cd $(IAC)/ansible && for p in playbooks/*.yml; do \
+		printf '  ansible %-18s' "$$(basename $$p)"; \
 		if ansible-playbook --syntax-check -i inventory/hosts.yml "$$p" >/tmp/sx.log 2>&1; then echo ok; \
 		else echo FAILED; cat /tmp/sx.log; exit 1; fi; \
 	done
-	@cd $(HL)/terraform/envs/lab && $(TOFU) init -backend=false -input=false >/dev/null && $(TOFU) validate
-	@$(TOFU) fmt -check -recursive $(HL)/terraform && echo "  tofu fmt: clean"
+	@cd $(IAC)/terraform/envs/lab && $(TOFU) init -backend=false -input=false >/dev/null && $(TOFU) validate
+	@$(TOFU) fmt -check -recursive $(IAC)/terraform && echo "  tofu fmt: clean"
 
 # ---------------------------------------------------------------------------
 # Convenience entry points (each project also has its own Makefile)
@@ -83,5 +83,5 @@ clean: ## stop everything and remove generated local state
 	@$(MAKE) -C $(OBS) down 2>/dev/null || true
 	@$(MAKE) -C $(DB) clean 2>/dev/null || true
 	@rm -f $(OBS)/.env $(DB)/.env $(OBS)/alertmanager/alertmanager.yml
-	@rm -rf $(HL)/terraform/envs/lab/.terraform $(HL)/terraform/envs/lab/.terraform.lock.hcl
+	@rm -rf $(IAC)/terraform/envs/lab/.terraform $(IAC)/terraform/envs/lab/.terraform.lock.hcl
 	@echo "local state removed"
