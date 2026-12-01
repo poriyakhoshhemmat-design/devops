@@ -1,0 +1,61 @@
+# /etc/kes/kes-config.yaml — KES for MinIO SSE-KMS.
+#
+# The point of KES: the data-encryption keys are wrapped by a master key that
+# lives in an external KMS (Vault here). The storage nodes never hold plaintext
+# keys, so a stolen drive is useless and a decommissioned disk is not a leak.
+#
+# This is the difference between "encrypted at rest" and "encrypted with a
+# custody story": if the KMS runs on the same box as the data, it is obfuscation.
+
+address: 0.0.0.0:7373
+admin:
+  # The admin identity is for policy changes only; never hand it to MinIO.
+  identity: ${KES_ADMIN_IDENTITY}
+
+tls:
+  key: /etc/kes/server.key
+  cert: /etc/kes/server.crt
+  ca: /etc/kes/ca.crt
+  # KES should require client certificates: MinIO presents one, nothing else should.
+  auth: on
+
+policy:
+  # One policy per tenant of the key store. MinIO's identity may only use these.
+  - name: silo-keys
+    paths:
+      - /silo/*
+    identities:
+      - ${MINIO_KES_IDENTITY}
+  - name: admin
+    paths:
+      - /*
+    identities:
+      - ${KES_ADMIN_IDENTITY}
+
+keystore:
+  # Vault as the root of trust. Swap for an HSM (PKCS#11) for regulated workloads.
+  vault:
+    endpoint: https://vault.lab.internal:8200
+    namespace: ""
+    prefix: silo-kms
+    approle:
+      id: ${VAULT_APPROLE_ID}
+      secret: ${VAULT_APPROLE_SECRET}
+      # KES renews its own token; the AppRole must allow renewal.
+    status:
+      ping: 10s
+    # Optional: transit engine instead of KV for envelope keys
+    # transit:
+    #   key_name: silo-master
+
+cache:
+  # Short cache: fast, but a revocation in Vault takes effect within this window.
+  expiry:
+    any: 5m
+    unused: 30s
+    offline: 15m
+
+log:
+  error: on
+  audit: on
+  # Ship the audit stream off the KES host - it is the record of key use.

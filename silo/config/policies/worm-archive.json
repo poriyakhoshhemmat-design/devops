@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ArchiveWriteRead",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload"],
+      "Resource": ["arn:aws:s3:::archive-worm/*"]
+    },
+    {
+      "Sid": "ListForVerification",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:GetObjectVersion", "s3:GetObjectRetention"],
+      "Resource": ["arn:aws:s3:::archive-worm", "arn:aws:s3:::archive-worm/*"]
+    },
+    {
+      "Sid": "RetentionCannotBeShortened",
+      "Effect": "Deny",
+      "Action": [
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion",
+        "s3:PutObjectRetention",
+        "s3:PutObjectLegalHold",
+        "s3:BypassGovernanceRetention"
+      ],
+      "Resource": ["arn:aws:s3:::archive-worm/*"]
+    }
+  ]
+}

@@ -11,9 +11,10 @@ CI := ci-templates
 DB := db-ha-playbooks
 IAC := infrastructure-as-code
 PROX := proxmox
+SILO := silo
 
 .PHONY: help validate \
-        validate-observability validate-k8s validate-ci validate-db validate-iac validate-proxmox \
+        validate-observability validate-k8s validate-ci validate-db validate-iac validate-proxmox validate-silo \
         up-observability pg-up pg-status galera-up galera-status clean
 
 help: ## show this help
@@ -23,7 +24,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-db validate-k8s validate-ci validate-iac validate-proxmox ## run every validation gate in the repo
+validate: validate-observability validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -68,6 +69,13 @@ validate-proxmox: ## docs/config/script gates for the PVE + PBS + wireguard sect
 	@$(PROX)/scripts/check-configs.sh | tail -1
 	@$(PROX)/wireguard/scripts/wg-audit.sh | tail -1
 
+validate-silo: ## object storage scripts + policies + KES config
+	@shellcheck --severity=warning $(SILO)/scripts/*.sh && echo "  shellcheck: ok"
+	@for f in $(SILO)/scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
+	@for f in $(SILO)/config/policies/*.json $(SILO)/config/ilm/*.json; do python3 -m json.tool "$$f" >/dev/null || exit 1; done && echo "  json: ok"
+	@python3 -c "import yaml; yaml.safe_load(open('$(SILO)/config/kes-config.yaml'))" && echo "  kes config: ok"
+	@if command -v mc >/dev/null 2>&1; then $(SILO)/scripts/silo-bootstrap.sh --dry-run >/dev/null && echo "  bootstrap dry-run: clean"; else echo "  bootstrap dry-run: SKIP (mc not installed)"; fi
+
 # ---------------------------------------------------------------------------
 # Convenience entry points (each project also has its own Makefile)
 # ---------------------------------------------------------------------------
@@ -85,6 +93,9 @@ galera-up: ## start the MariaDB Galera cluster
 
 galera-status: ## wsrep membership, queue, flow control
 	@$(MAKE) -C $(DB) galera-status
+
+silo-audit: ## read-only object storage health + replication lag
+	@$(SILO)/scripts/silo-audit.sh
 
 proxmox-audit: ## read-only PVE cluster + ceph + pbs health report
 	@$(PROX)/scripts/cluster-audit.sh

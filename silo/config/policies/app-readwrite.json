@@ -1,0 +1,38 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadWriteObjectsInPrefix",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": ["arn:aws:s3:::app-bucket/app-prefix/*"]
+    },
+    {
+      "Sid": "ListOnlyOwnPrefix",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+      "Resource": ["arn:aws:s3:::app-bucket"],
+      "Condition": {
+        "StringLike": { "s3:prefix": ["app-prefix/*"] }
+      }
+    },
+    {
+      "Sid": "NoAdministration",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:PutBucketVersioning",
+        "s3:PutBucketObjectLockConfiguration",
+        "s3:PutReplicationConfiguration"
+      ],
+      "Resource": ["arn:aws:s3:::app-bucket", "arn:aws:s3:::app-bucket/*"]
+    }
+  ]
+}

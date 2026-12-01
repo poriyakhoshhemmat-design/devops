@@ -1,0 +1,51 @@
+# /etc/systemd/system/silo.service — MinIO server, one per node.
+#
+# Deliberately close to the upstream unit: the important parts are the sandboxing,
+# the file-descriptor limit (erasure sets open many files), and the hard restart
+# policy. Drives come from the env file, never from the unit.
+
+[Unit]
+Description=Silo object storage (MinIO server)
+Documentation=https://min.io/docs
+After=network-online.target
+Wants=network-online.target
+# Do not start before the data drives are mounted, or the cluster sees empty disks.
+RequiresMountsFor=/srv/silo/1 /srv/silo/2 /srv/silo/3 /srv/silo/4
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=/etc/silo/silo.env
+User=silo
+Group=silo
+WorkingDirectory=/usr/local/bin
+ExecStart=/usr/local/bin/minio server $MINIO_OPTS $MINIO_VOLUMES
+Restart=always
+RestartSec=5
+# MinIO wants a long stop window to finish in-flight multipart writes.
+TimeoutStopSec=120
+LimitNOFILE=1048576
+LimitNPROC=1048576
+# Erasure coding + heal is CPU and memory hungry; keep the kernel out of the way.
+Nice=-5
+
+# --- sandboxing -------------------------------------------------------------
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Read access to drives and certs, write access to the data paths only.
+ReadWritePaths=/srv/silo
+ReadOnlyPaths=/etc/silo
+
+[Install]
+WantedBy=multi-user.target

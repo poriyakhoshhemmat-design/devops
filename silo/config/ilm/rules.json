@@ -1,0 +1,33 @@
+{
+  "_comment": "Example ILM rules as exported by `mc ilm export`. Apply with: mc ilm import ALIAS/BUCKET < this.json. Committed so retention is reviewable in a PR.",
+  "Rules": [
+    {
+      "ID": "expire-logs-90d",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "logs/" },
+      "Expiration": { "Days": 90, "ExpireDeleteMarker": true },
+      "_why": "operational logs stop being useful after a quarter; expiry keeps the bucket flat"
+    },
+    {
+      "ID": "abort-stale-multipart-7d",
+      "Status": "Enabled",
+      "Filter": {},
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 },
+      "_why": "an interrupted 200GiB upload otherwise holds its parts forever and nobody notices"
+    },
+    {
+      "ID": "noncurrent-versions-30d",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "pgbackrest/" },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 },
+      "_why": "versioning on a backup bucket must be capped, or every weekly full is retained forever"
+    },
+    {
+      "ID": "archive-to-cold-30d",
+      "Status": "Disabled",
+      "Filter": { "Prefix": "archive/" },
+      "Transition": { "Days": 30, "StorageClass": "COLD" },
+      "_why": "enable only after a remote tier is configured (mc ilm tier add); disabled keeps the sample safe to apply"
+    }
+  ]
+}

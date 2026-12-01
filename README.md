@@ -41,6 +41,7 @@ runbook, then the config it describes.
 | [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
 | [`db-ha-playbooks/`](db-ha-playbooks) | PostgreSQL 16 streaming replication (self-bootstrapping replica) + PgBouncer/Patroni configs; MariaDB 11.4 Galera 3-node with MaxScale/HAProxy; failover and restore drills | `docker compose config` (both stacks + profile), `promtool check rules` (21 rules), `shellcheck` |
 | [`proxmox/`](proxmox) | The virtualisation platform as a book: concepts (KVM vs LXC, pmxcfs, daemons), cluster/quorum/HA/fencing, network design (bonds, MTU, Ceph networks, corosync rings), guest design, access & hardening, operations, troubleshooting — plus [`storage/`](proxmox/storage) (Ceph vs ZFS vs NAS) and [`wireguard/`](proxmox/wireguard) (the site-to-site link), configs, audit script and 12 runbooks | `shellcheck`, 58 static config checks (`proxmox/scripts/check-configs.sh`), scripts run clean without a cluster |
+| [`silo/`](silo) | S3-compatible object storage, two sites, one namespace: object-storage concepts, erasure-set architecture and quorum maths, site topology and capacity, **site replication** vs per-bucket replication, ILM/heal/upgrades, KMS + bucket policies, application wiring, 3 runbooks | `shellcheck`, `bash -n`, JSON/YAML checks, `silo-bootstrap.sh --dry-run` |
 | [`infrastructure-as-code/`](infrastructure-as-code) | Two clean halves: [`terraform/`](infrastructure-as-code/terraform) provisions Proxmox VMs, [`ansible/`](infrastructure-as-code/ansible) configures them (sshd validated before restart, ufw before enable, chrony, fail2ban, Docker, Swarm, kubeadm prep, verification) | `ansible-playbook --syntax-check` (7 playbooks), `tofu init`/`validate`/`fmt -check` |
 | [`docs/stack-matrix.md`](docs/stack-matrix.md) | What "set up" actually includes per stack — host hardening, Swarm update policies, kubeadm HA, pipeline shape, Prometheus design, Postgres/MariaDB HA | scope document / definition of done |
 
@@ -85,6 +86,9 @@ cd db-ha-playbooks && make galera-up && make galera-status    # 3-node cluster
 # kubernetes: bootstrap from prepared nodes
 cd k8s-platform && make platform && make addons && make apply OVERLAY=staging
 
+# object storage: silo bootstrap (dry-run) + audit
+cd silo && make validate && make bootstrap
+
 # proxmox platform: read the book, then audit the cluster
 cd proxmox && make validate && make audit
 
@@ -107,7 +111,8 @@ cd ../../ansible && make site && make check
 | `shellcheck --severity=warning` | 15 scripts, including the replica bootstrap entrypoint |
 | `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
-| `shellcheck` + `bash -n` | 23 scripts repo-wide (11 under `proxmox/`), plus `proxmox/wireguard/scripts/wg-audit.sh` (26 static tunnel checks) |
+| `shellcheck` + `bash -n` | 26 scripts repo-wide (14 under `proxmox/` and `silo/`), plus `wg-audit.sh` (26 tunnel checks) |
+| `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
 
 **What is *not* proven here:** no container was started in the environment this
 was authored in (no registry access there), so replication streaming, Galera SST
@@ -141,6 +146,8 @@ config checks are what tell you whether a cluster matches this design.
 
 **Data** — PostgreSQL 15/16 (streaming replication, PgBouncer, pgBackRest, Patroni), MariaDB 10.x/11.x (Galera, MaxScale, mariabackup), Redis, logical & physical replication, backup/restore drills
 
+**Object storage** — S3 silos on erasure-coded MinIO: site replication, ILM/object lock, KMS/SSE, bucket policies, presigned URLs, CSI/Velero/pgBackRest consumers
+
 **Virtualisation** — Proxmox VE clusters (corosync/quorum/pmxcfs, HA + fencing, dual-ring links), Ceph (MON/MGR/OSD, CRUSH failure domains, pools), ZFS (mirrors/raidz, ARC, pvesr), NAS (NFS/iSCSI + multipath), PBS (chunked dedupe, verify, offsite sync)
 
 ## Design principles
@@ -160,6 +167,7 @@ k8s-platform/          cluster baseline, addons, workloads, runbooks
 ci-templates/          GitLab CI components with convergence checks
 db-ha-playbooks/       PostgreSQL streaming replication, MariaDB Galera
 proxmox/               PVE cluster + PBS concepts, configs, runbooks
+silo/                  S3 object storage: two sites, site replication, runbooks
   storage/             Ceph vs ZFS vs NAS, capacity math, storage runbooks
 infrastructure-as-code/
   terraform/           VMs, disks, NICs, static IPs (OpenTofu)
