@@ -1,6 +1,6 @@
 <div align="center">
 
-# Poriya
+# Poriya Khoshhemmat
 
 ### DevOps Engineer — Linux · Containers · CI/CD · Observability · Data
 
@@ -137,8 +137,8 @@ flowchart LR
 
 <div align="center">
 
-![GitHub stats](https://github-readme-stats.vercel.app/api?username=poriya&show_icons=true&hide_border=true&theme=transparent&count_private=true)
-![Top languages](https://github-readme-stats.vercel.app/api/top-langs/?username=poriya&layout=compact&hide_border=true&theme=transparent)
+![GitHub stats](https://github-readme-stats.vercel.app/api?username=poriyakhoshhemmat-design&show_icons=true&hide_border=true&theme=transparent&count_private=true)
+![Top languages](https://github-readme-stats.vercel.app/api/top-langs/?username=poriyakhoshhemmat-design&layout=compact&hide_border=true&theme=transparent)
 
 </div>
 
@@ -146,8 +146,7 @@ flowchart LR
 
 ## Contact
 
-- GitHub: [@poriya](https://github.com/poriya)
-- Email: `poriya@example.com`
+- GitHub: [@poriyakhoshhemmat-design](https://github.com/poriyakhoshhemmat-design)
 - Open to: platform engineering, SRE/DevOps contracts, infrastructure reviews
 
 <sub>Profile source lives in this repository — `README.md` is the rendered page.</sub>
