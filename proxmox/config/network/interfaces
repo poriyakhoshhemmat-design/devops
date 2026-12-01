@@ -1,0 +1,90 @@
+# /etc/network/interfaces — one PVE node (pve1). Replace eno1..4 with your NIC names.
+#
+# Two bonds, two MTUs, one bridge each:
+#   bond0 (1500) -> vmbr0  VLAN-aware: mgmt 10, vm 50/51, dmz 60, backup 70, guest 90
+#   bond1 (9000) -> vmbr1  storage: ceph-public 30, ceph-cluster 31, storage 40
+#                -> vmbr1.20  corosync ring1 (1500 inside a 9000 bridge is fine,
+#                             but keep the VLAN's own MTU at 1500)
+#
+# Rules encoded here:
+#  - corosync and Ceph never share the bond with guest traffic
+#  - MTU 9000 only where the whole L2 path is jumbo (bond1 + vmbr1 + switch ports)
+#  - the node itself is not a router: default gateway is the L3 firewall
+
+auto lo
+iface lo inet loopback
+
+auto eno1
+iface eno1 inet manual
+# no address on physical NICs; they belong to the bond
+
+auto eno2
+iface eno2 inet manual
+
+auto eno3
+iface eno3 inet manual
+
+auto eno4
+iface eno4 inet manual
+
+# ---- bond0: guest + management traffic, standard MTU -----------------------
+auto bond0
+iface bond0 inet manual
+        bond-slaves eno1 eno2
+        bond-mode 802.3ad
+        bond-miimon 100
+        bond-lacp-rate fast
+        bond-xmit-hash-policy layer3+4
+        mtu 1500
+
+# ---- bond1: storage / ceph traffic, jumbo frames ---------------------------
+auto bond1
+iface bond1 inet manual
+        bond-slaves eno3 eno4
+        bond-mode 802.3ad
+        bond-miimon 100
+        bond-lacp-rate fast
+        bond-xmit-hash-policy layer3+4
+        mtu 9000
+
+# ---- vmbr0: VLAN-aware bridge for everything routed ------------------------
+auto vmbr0
+iface vmbr0 inet static
+        address 10.40.10.11/24
+        gateway 10.40.10.1
+        bridge-ports bond0
+        bridge-stp off
+        bridge-fd 0
+        bridge-vlan-aware yes
+        bridge-vids 2-4094
+        mtu 1500
+# Guest NICs pick their VLAN with tag= (PVE sets the tap's egress VLAN).
+# Access (untagged) guests would need bridge-access; not used here.
+
+# ---- vmbr1: storage/ceph bridge, jumbo --------------------------------------
+auto vmbr1
+iface vmbr1 inet static
+        address 10.40.30.11/24
+        bridge-ports bond1
+        bridge-stp off
+        bridge-fd 0
+        mtu 9000
+# Ceph public network. No gateway: cluster-internal, not routed.
+
+# ---- corosync ring1 over the storage bond -----------------------------------
+auto vmbr1.20
+iface vmbr1.20 inet static
+        address 10.40.20.11/24
+        mtu 1500
+
+# ---- optional: OOB / BMC network (separate physical port recommended) ------
+# If the BMC is on a shared port, keep it on a dedicated VLAN and never bridge it
+# to vmbr0.
+# auto eno5
+# iface eno5 inet manual
+# auto vmbr2
+# iface vmbr2 inet static
+#         address 10.40.80.11/24
+#         bridge-ports eno5
+#         bridge-stp off
+#         bridge-fd 0

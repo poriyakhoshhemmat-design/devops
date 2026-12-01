@@ -1,0 +1,48 @@
+# /etc/pve/firewall/cluster.fw — datacenter-level policy, shared by all nodes.
+#
+# Order that does not lock you out:
+#   1. define IPSets            2. add an allow for your own access
+#   3. enable: 1                4. then per-node rules, verified from a second
+#                                   session before closing the first
+#
+# The PVE firewall is nftables-backed and stateful. Enabling it with a default
+# DROP and no allow rule ends your SSH session and the node's reachability.
+
+[OPTIONS]
+enable: 1
+
+# --- who may administer the cluster ----------------------------------------
+# Everything administrative comes from these ranges only. Nothing public.
+[IPSET management]
+10.40.10.0/24
+203.0.113.10
+10.99.0.0/30
+
+# --- monitoring scrapes -----------------------------------------------------
+[IPSET monitoring]
+10.40.41.0/24
+
+# --- the cluster itself -----------------------------------------------------
+[IPSET pve-nodes]
+10.40.10.11
+10.40.10.12
+10.40.10.13
+
+# --- reusable rule groups ---------------------------------------------------
+# Applied per node with `[group pve-core]` inside host.fw.
+[group pve-core]
+IN ACCEPT -source +management -p tcp -dport 8006
+IN SSH(ACCEPT) -source +management
+IN ACCEPT -source +monitoring -p tcp -dport 9100
+# corosync: cluster traffic only, never from the internet
+IN ACCEPT -source +pve-nodes -p udp -dport 5405:5406
+IN ACCEPT -source +pve-nodes -p udp -dport 2224
+# live migration
+IN ACCEPT -source +pve-nodes -p tcp -dport 60000:60050
+# ceph on the storage bond only
+IN ACCEPT -source 10.40.30.0/24 -p tcp -dport 3300,6789,6800:7300
+IN ACCEPT -source 10.40.31.0/24 -p tcp -dport 6800:7300
+
+# Default node policy: anything not explicitly allowed is dropped.
+[group pve-default]
+IN DROP

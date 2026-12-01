@@ -1,0 +1,30 @@
+# /etc/pve/nodes/pve1/host.fw — per-node policy.
+#
+# Node rules are evaluated after the datacenter IPSets/groups exist. This file
+# only decides which groups this node uses and what is local to it.
+
+[OPTIONS]
+enable: 1
+log_level_in: nolog
+log_level_out: nolog
+nf_conntrack_max: 262144
+tcp_flags_log_level: nolog
+smurf_log_level: nolog
+
+# Everything administrative + cluster + monitoring for this node.
+[group pve-core]
+
+# Node-specific service: PBS pulls nothing from here, but the node's exporter is
+# scraped by the monitoring host, and the local backup UI needs nothing extra.
+# Anything else is dropped by the default group.
+[group pve-default]
+
+# Explicitly closed: these should never answer from outside the management net.
+[RULES]
+IN DROP -p tcp -dport 22 -source !10.40.10.0/24
+IN DROP -p tcp -dport 3128
+IN DROP -p udp -dport 1900
+
+# Aliases are per-node and resolved at apply time.
+[ALIASES]
+admin-net 10.40.10.0/24
