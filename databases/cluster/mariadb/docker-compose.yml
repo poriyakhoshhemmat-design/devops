@@ -6,6 +6,10 @@
 # Galera needs an odd number of voters. For a 2-datacentre layout run 2 data
 # nodes plus one `garbd` arbiter in the third site - two nodes alone lose quorum
 # and stop accepting writes.
+#
+# The project name below is PINNED: compose otherwise derives it from the directory
+# name, so a reorganisation would silently rename every volume and start an empty
+# cluster that looks exactly like data loss.
 name: mariadb-galera
 
 x-mariadb-env: &mariadb-env

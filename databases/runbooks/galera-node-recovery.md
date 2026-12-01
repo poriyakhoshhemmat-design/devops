@@ -41,7 +41,7 @@ see `Failed to prepare for incremental state transfer` or `IST failed`, expect S
 # 2. stop the broken node
 docker stop mariadb-2
 # 3. wipe its data so it must request a full transfer, then start it
-docker run --rm -v db-ha_mariadb2_data:/data alpine sh -c 'rm -rf /data/*'
+docker run --rm -v mariadb-galera_mariadb2_data:/data alpine sh -c 'rm -rf /data/*'
 docker start mariadb-2
 # 4. the other nodes will report "SST in progress" and briefly apply-throttle.
 #    Expect the donor's flow control to pause writes during the transfer.

@@ -64,7 +64,7 @@ docker exec mariadb-0 mariabackup --prepare --target-dir=/var/lib/mysql/backup/d
 
 # 2. restore into a scratch instance, never over a running node
 #    (a stopped node + emptied datadir + --copy-back)
-docker run --rm -v db-ha_mariadb2_data:/data -v "$PWD/backup":/backup alpine \
+docker run --rm -v mariadb-galera_mariadb2_data:/data -v "$PWD/backup":/backup alpine \
   sh -c 'rm -rf /data/* && cp -a /backup/drill/. /data/ && chown -R 999:999 /data'
 ```
 

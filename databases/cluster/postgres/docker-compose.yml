@@ -6,6 +6,10 @@
 # Replica bootstraps itself with pg_basebackup from the primary (see
 # scripts/replica-bootstrap.sh) and stays read-only. No third-party image
 # catalog in the critical path - this is postgres:16 and the upstream entrypoint.
+#
+# The project name below is PINNED on purpose: compose otherwise derives it from the
+# directory name, so moving this file (as this repo did: db-ha-playbooks -> databases)
+# would rename every volume and orphan the data.
 name: pg-ha
 
 services:
