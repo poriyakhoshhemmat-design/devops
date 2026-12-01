@@ -1,0 +1,129 @@
+{
+  "_meta": {
+    "managed_by": "observability/elk-stack/config/templates/app-logs-template.json",
+    "why": "A composable index template for the logs-app-* DATA STREAM. It carries the mappings, the shard/replica settings, and the ILM policy name. Without it ES guesses: every string becomes text+keyword (double disk), and nothing rolls over on a schedule.",
+    "apply": "PUT /_index_template/logs-app  (see scripts/apply-templates.sh)",
+    "notes": [
+      "number_of_replicas is 0 because this is a single node: a replica here would sit unassigned forever and make the cluster yellow, which teaches everyone to ignore yellow",
+      "dynamic_templates turn unknown strings into keywords, not text+keyword pairs - log fields are for filtering and aggregating, not for relevance search",
+      "dynamic: true (not strict): a new field in a log line must never be rejected. Stickiness of dynamic: strict is how a logging pipeline starts dropping documents after a deploy"
+    ]
+  },
+  "index_patterns": ["logs-app-*"],
+  "data_stream": {},
+  "priority": 200,
+  "template": {
+    "settings": {
+      "index.number_of_shards": "1",
+      "index.number_of_replicas": "0",
+      "index.refresh_interval": "5s",
+      "index.lifecycle.name": "logs-app-policy",
+      "index.codec": "best_compression",
+      "index.mapping.total_fields.limit": 2000,
+      "index.mapping.ignore_malformed": true
+    },
+    "mappings": {
+      "dynamic": true,
+      "date_detection": false,
+      "numeric_detection": false,
+      "dynamic_templates": [
+        {
+          "strings_as_keywords": {
+            "match_mapping_type": "string",
+            "mapping": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        }
+      ],
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "message": {
+          "type": "text",
+          "fields": {
+            "keyword": { "type": "keyword", "ignore_above": 2048 }
+          }
+        },
+        "event": {
+          "properties": {
+            "dataset": { "type": "keyword" },
+            "module": { "type": "keyword" },
+            "original": { "type": "text" },
+            "duration": { "type": "long" },
+            "action": { "type": "keyword" },
+            "outcome": { "type": "keyword" },
+            "category": { "type": "keyword" },
+            "type": { "type": "keyword" }
+          }
+        },
+        "log": {
+          "properties": {
+            "level": { "type": "keyword" },
+            "logger": { "type": "keyword" },
+            "file": { "properties": { "path": { "type": "keyword" } } }
+          }
+        },
+        "service": {
+          "properties": {
+            "name": { "type": "keyword" },
+            "version": { "type": "keyword" },
+            "environment": { "type": "keyword" }
+          }
+        },
+        "host": {
+          "properties": {
+            "name": { "type": "keyword" },
+            "hostname": { "type": "keyword" },
+            "ip": { "type": "ip" }
+          }
+        },
+        "container": {
+          "properties": {
+            "name": { "type": "keyword" },
+            "id": { "type": "keyword" },
+            "image": { "properties": { "name": { "type": "keyword" } } }
+          }
+        },
+        "http": {
+          "properties": {
+            "request": { "properties": { "method": { "type": "keyword" } } },
+            "response": {
+              "properties": {
+                "status_code": { "type": "long" },
+                "body": { "properties": { "bytes": { "type": "long" } } }
+              }
+            },
+            "version": { "type": "keyword" }
+          }
+        },
+        "url": {
+          "properties": {
+            "original": { "type": "keyword", "ignore_above": 2048 },
+            "path": { "type": "keyword" }
+          }
+        },
+        "source": { "properties": { "ip": { "type": "ip" } } },
+        "user": { "properties": { "name": { "type": "keyword" } } },
+        "user_agent": { "properties": { "original": { "type": "keyword", "ignore_above": 1024 } } },
+        "environment": { "type": "keyword" },
+        "site": { "type": "keyword" },
+        "observer": {
+          "properties": {
+            "type": { "type": "keyword" },
+            "name": { "type": "keyword" }
+          }
+        },
+        "tags": { "type": "keyword" },
+        "ecs": { "properties": { "version": { "type": "keyword" } } },
+        "error": {
+          "properties": {
+            "type": { "type": "keyword" },
+            "message": { "type": "text" },
+            "stack_trace": { "type": "text", "index": false }
+          }
+        }
+      }
+    }
+  }
+}

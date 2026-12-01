@@ -33,7 +33,7 @@ k8s: ## kubernetes node prerequisites (no cluster bootstrap)
 swarm: ## docker swarm init/join
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) playbooks/swarm.yml
 
-monitoring: ## deploy observability-stack to the monitoring host
+monitoring: ## deploy observability/prometheus-stack to the monitoring host
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTORY) playbooks/monitoring.yml
 
 check: ## read-only verification

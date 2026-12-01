@@ -1,0 +1,17 @@
+# pipelines.yml — which pipeline files run, and with how many workers.
+#
+# A single pipeline here, declared explicitly instead of relying on the default
+# "everything in /pipeline" behaviour, because:
+#   * the id shows up in the monitoring API (/ _node/stats/pipelines)
+#   * workers can be set per pipeline (a grok-heavy pipeline and a JSON one do not
+#     want the same parallelism)
+#
+# ${VAR:default} is expanded by Logstash from the environment - the same variable the
+# compose file sets, so there is one place to change it.
+- pipeline.id: app
+  path.config: "/usr/share/logstash/pipeline/app.conf"
+  pipeline.workers: ${PIPELINE_WORKERS:2}
+  # Batch size: 125 documents / 50ms is the default and is right for Logstash → ES.
+  # Raising it helps throughput and hurts latency; 125/50ms is a sane compromise.
+  pipeline.batch.size: 125
+  pipeline.batch.delay: 50

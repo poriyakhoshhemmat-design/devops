@@ -5,7 +5,9 @@ KUBECONFORM ?= kubeconform
 KUSTOMIZE ?= kustomize
 TOFU ?= tofu
 
-OBS := observability-stack
+OBS := observability/prometheus-stack
+ZBX := observability/zabbix
+ELK := observability/elk-stack
 K8S := k8s-platform
 CI := ci-templates
 DB := databases
@@ -17,9 +19,9 @@ SAST := sast
 DAST := dast
 
 .PHONY: help validate \
-        validate-observability validate-k8s validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
+        validate-observability validate-zabbix validate-elk validate-k8s validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
         validate-sast validate-dast \
-        up-observability pg-up pg-status galera-up galera-status clean
+        up-observability up-zabbix up-elk pg-up pg-status galera-up galera-status clean
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-26s\033[0m %s\n", $$1, $$2}'
@@ -28,7 +30,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-sast validate-dast ## run every validation gate in the repo
+validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-sast validate-dast ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -101,6 +103,22 @@ validate-nexus: ## artifact repository scripts + Groovy provisioning structure
 # ---------------------------------------------------------------------------
 up-observability: ## start Prometheus + Alertmanager + Grafana + Loki
 	@$(MAKE) -C $(OBS) up
+
+up-zabbix: ## start Zabbix (postgres + server + web + agent)
+	@$(MAKE) -C $(ZBX) up
+
+up-elk: ## start Elasticsearch + Kibana + Logstash + Filebeat
+	@$(MAKE) -C $(ELK) up
+
+validate-zabbix: ## compose + server/agent config consistency + shellcheck
+	@test -f $(ZBX)/.env || cp $(ZBX)/.env.example $(ZBX)/.env
+	@docker compose --env-file $(ZBX)/.env -f $(ZBX)/config/docker-compose.yml config -q && echo "  zabbix compose: ok"
+	@python3 $(ZBX)/scripts/check-configs.py
+
+validate-elk: ## compose + ILM/template/pipeline structure + shellcheck
+	@test -f $(ELK)/.env || cp $(ELK)/.env.example $(ELK)/.env
+	@docker compose --env-file $(ELK)/.env -f $(ELK)/config/docker-compose.yml config -q && echo "  elk compose: ok"
+	@python3 $(ELK)/scripts/check-configs.py
 
 pg-up: ## start PostgreSQL primary + streaming replica
 	@$(MAKE) -C $(DB) pg-up

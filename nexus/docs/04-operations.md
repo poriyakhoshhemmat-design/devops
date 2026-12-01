@@ -75,7 +75,7 @@ curl -s -H "Authorization: Bearer $NEXUS_METRICS_TOKEN" \
      "$NEXUS_URL/service/metrics/prometheus" | head -20
 ```
 
-Add the scrape to the `observability-stack/` Prometheus in this monorepo and keep the
+Add the scrape to the `observability/prometheus-stack/` Prometheus in this monorepo and keep the
 alerts small: a repository manager that pages for CPU is a repository manager nobody
 trusts.
 

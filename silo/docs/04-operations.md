@@ -98,7 +98,7 @@ mc ready silo-a
 
 Prometheus endpoint: `https://s3.lab.internal/minio/v2/metrics/cluster` with a
 bearer token (`mc admin prometheus generate silo-a`). The
-`observability-stack/` in this monorepo already has a Prometheus and Alertmanager;
+`observability/prometheus-stack/` in this monorepo already has a Prometheus and Alertmanager;
 add the scrape and two rules (capacity, replication lag) rather than a new stack.
 
 `scripts/silo-audit.sh` prints all six in one read-only report, and exits non-zero

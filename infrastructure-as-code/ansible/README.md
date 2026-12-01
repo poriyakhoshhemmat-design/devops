@@ -14,7 +14,7 @@ Terraform creates the VM; this directory makes it a host you would trust.
 | `make docker` | `playbooks/docker.yml` | Docker CE + `daemon.json` + compose plugin |
 | `make k8s` | `playbooks/k8s-prep.yml` | swap off, kernel modules, containerd, kubelet pinned+stopped |
 | `make swarm` | `playbooks/swarm.yml` | manager init, token handoff, worker joins, labels |
-| `make monitoring` | `playbooks/monitoring.yml` | clone the monorepo, start `observability-stack` |
+| `make monitoring` | `playbooks/monitoring.yml` | clone the monorepo, start `observability/prometheus-stack` |
 | `make check` | `playbooks/verify.yml` | read-only health report + assertions |
 | `make syntax` | — | `--syntax-check` on all 7 playbooks |
 | `make diff PLAN=harden` | — | `--check --diff` dry run |

@@ -92,7 +92,7 @@ Or from this directory: `make provision`, `make configure`, `make check`,
 - **Checksums on downloads.** `node_exporter_sha256` is pinned in role defaults; a
   mismatch fails the task.
 - **The monitoring stack is cloned, not copied.** `playbooks/monitoring.yml` clones
-  this monorepo and runs `docker compose` in `observability-stack/`, so alert
+  this monorepo and runs `docker compose` in `observability/prometheus-stack/`, so alert
   rules exist exactly once.
 
 ## Verification status

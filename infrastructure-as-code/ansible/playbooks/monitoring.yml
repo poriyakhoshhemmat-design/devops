@@ -1,6 +1,6 @@
 ---
 # Monitoring host: node_exporter locally, plus the full stack from
-# observability-stack (Prometheus, Alertmanager, Grafana, Loki, exporters).
+# observability/prometheus-stack (Prometheus, Alertmanager, Grafana, Loki, exporters).
 - name: Observability host
   hosts: observability
   gather_facts: true
@@ -16,10 +16,10 @@
     monorepo_repo: "git@github.com:poriyakhoshhemmat-design/devops.git"
     monorepo_dir: /opt/devops
     monorepo_branch: main
-    observability_dir: "{{ monorepo_dir }}/observability-stack"
+    observability_dir: "{{ monorepo_dir }}/observability/prometheus-stack"
 
   tasks:
-    - name: Fetch the monorepo (observability-stack lives in it)
+    - name: Fetch the monorepo (observability/prometheus-stack lives in it)
       ansible.builtin.git:
         repo: "{{ monorepo_repo }}"
         dest: "{{ monorepo_dir }}"

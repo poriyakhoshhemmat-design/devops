@@ -1,0 +1,77 @@
+# filebeat.yml — ship container logs to Logstash.
+#
+# Filebeat is deliberately dumb: it reads lines, adds minimal metadata, and forwards.
+# All parsing happens in Logstash, so a log-format change is one file in git, not a
+# redeploy of an agent on 200 hosts.
+#
+# -strict.perms=false is passed in compose because the config is mounted read-only
+# from a bind mount (Filebeat refuses a config owned by another user by default).
+
+filebeat.inputs:
+  - type: container
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    # Docker's json-file driver writes one JSON object per line: Filebeat parses it and
+    # puts the app's output in `message`.
+    processors:
+      - add_kubernetes_metadata: ~   # no-op off k8s; harmless, and useful on it
+    # Never re-read from the beginning: a registry reset re-ships everything and looks
+    # like a 10x ingestion spike.
+    scan_frequency: 10s
+    harvester_limit: 500
+
+processors:
+  # Drop Filebeat's own chatter: shipping logs about shipping logs is how pipelines
+  # saturate themselves.
+  - drop_event:
+      when:
+        or:
+          - equals:
+              container.name: elk-filebeat
+          - equals:
+              container.name: elk-logstash
+
+  # Add the fields the pipeline and dashboards group by.
+  - add_fields:
+      target: ""
+      fields:
+        env: lab
+        site: colo
+        # event.dataset is set by Logstash, not here, so the two do not disagree.
+        observer.type: filebeat
+        observer.name: fb-01
+
+  # Docker's own JSON wrapper is redundant once parsed; the app's line is in message.
+  - drop_fields:
+      fields: ["agent.ephemeral_id", "ecs.version", "input.type", "log.offset"]
+      ignore_missing: true
+
+# --- queue: memory, tiny, because Logstash has the persistent one ------------------
+queue.mem:
+  events: 2048
+  # Flush quickly: Filebeat buffering for a long time hides a broken pipeline.
+  flush.min_events: 512
+  flush.timeout: 5s
+
+# --- output ----------------------------------------------------------------------
+output.logstash:
+  hosts: ["logstash:5044"]
+  # Compression on: beats→logstash over a WAN is 3-5x less bandwidth. On localhost it
+  # costs ~2% CPU and is not worth disabling, so leave it on everywhere.
+  compression_level: 3
+  # Retry forever: a log line is not worth dropping because Logstash restarted.
+  # Backpressure into the harvester is the correct behaviour.
+  max_batch_size: 2048
+  slow_start: true
+
+# --- self-monitoring -------------------------------------------------------------
+# Without this, "Filebeat is not shipping" is invisible: no error, no data.
+logging:
+  level: info
+  to_stderr: true
+  metrics:
+    enabled: true
+    period: 30s
+
+# Filebeat's own metrics can be scraped by the prometheus-stack if you want them
+# next to the app metrics: http.enabled: true, http.port: 5066.

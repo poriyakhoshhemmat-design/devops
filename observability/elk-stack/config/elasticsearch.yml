@@ -1,0 +1,74 @@
+# elasticsearch.yml — single node, security on, TLS off (lab).
+#
+# Everything here is either a safety default that is easy to forget, or a setting that
+# only matters at 03:00 (watermarks, thread pools, slow logs).
+
+cluster.name: elk-lab
+node.name: es-01
+# A single-node "cluster": no discovery, no master election, no split brain.
+discovery.type: single-node
+
+# Bind everywhere inside the container; the compose port mapping is the real boundary.
+network.host: 0.0.0.0
+http.port: 9200
+
+# --- memory ---------------------------------------------------------------------
+# Lock the heap in RAM. Without it the kernel can swap the heap, and a swapped ES
+# node is indistinguishable from a dead one (GC pauses of 30s+, then a red cluster).
+bootstrap.memory_lock: true
+# Refuse to start if memory locking fails, instead of silently swapping later.
+# (Linux needs `ulimits.memlock=-1` + vm.swappiness=1; the compose file sets the ulimit.)
+
+# --- disk watermarks ------------------------------------------------------------
+# These are the defaults, written down because they decide cluster wide behaviour:
+#   low  85%  -> stop allocating new shards to this node
+#   high 90%  -> try to relocate shards AWAY from this node
+#   flood 95% -> every index on this node becomes read-only (index.blocks.read_only)
+# A read-only index is the loud failure; the quiet one is relocation churn.
+cluster.routing.allocation.disk.threshold_enabled: true
+cluster.routing.allocation.disk.watermark.low: 85%
+cluster.routing.allocation.disk.watermark.high: 90%
+cluster.routing.allocation.disk.watermark.flood_stage: 95%
+# How often the node re-checks free space.
+cluster.info.update.interval: 30s
+
+# --- shard allocation -----------------------------------------------------------
+# One node, one copy. A "number_of_replicas: 1" here leaves every replica unassigned
+# and the cluster permanently yellow - which trains people to ignore yellow.
+cluster.routing.allocation.total_shards_per_node: 200
+
+# --- indexing pressure ----------------------------------------------------------
+# Reject writes before the node OOMs instead of after. Defaults are fine; these are
+# the ones people tune blindly and break.
+# indices.memory.index_buffer_size: 10%
+# thread_pool.write.queue_size: 1000
+
+# --- slow logs: the cheapest profiling there is --------------------------------
+# Anything over 1s is logged with the query. Turn the threshold up if it is noisy -
+# do not turn it off: a slow-query log you disabled is a mystery during an incident.
+index.search.slowlog.threshold.query.warn: 10s
+index.search.slowlog.threshold.query.info: 5s
+index.search.slowlog.threshold.fetch.warn: 1s
+index.indexing.slowlog.threshold.index.warn: 10s
+
+# --- security -------------------------------------------------------------------
+# Security is enabled by the image env (xpack.security.enabled=true). HTTP TLS is off
+# for the lab; the production block is:
+#   xpack.security.http.ssl.enabled: true
+#   xpack.security.http.ssl.keystore.path: certs/http.p12
+#   xpack.security.transport.ssl.enabled: true
+#   xpack.security.transport.ssl.verification_mode: certificate
+# ...and never `xpack.security.enabled: false`. See docs/04-security.md.
+
+# --- snapshots ------------------------------------------------------------------
+# The repository is registered by scripts/snapshot.sh into a mounted volume; a path
+# repository must be allowlisted or the registration is rejected.
+path.repo: ["/usr/share/elasticsearch/snapshots"]
+
+# --- housekeeping that matters --------------------------------------------------
+# Default shard limit per node is 1000. Hitting it silently stops new indices from
+# allocating; raise deliberately or (better) reduce shard count via ILM.
+cluster.max_shards_per_node: 1000
+
+# --- logging --------------------------------------------------------------------
+# Console logging so `docker logs` works; no file appender inside a container.

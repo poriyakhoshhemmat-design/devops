@@ -1,0 +1,54 @@
+{
+  "_meta": {
+    "managed_by": "observability/elk-stack/config/ilm/app-logs-policy.json",
+    "why": "One policy per data class, not per index. Data streams roll over on shard size; ILM moves old backing indices down a tier and eventually deletes them. Retention becomes a policy decided once, not a cron job nobody owns.",
+    "notes": [
+      "hot rolls on size OR age: size is primary (it bounds recovery time and shard count), age is the backstop so a quiet stream still gets fresh indices and delete can eventually fire",
+      "forcemerge belongs only on warm: the index is read-only there. Forcing a merge on a hot index fights ongoing merges and doubles I/O",
+      "cold is where searchable_snapshot belongs on a real cluster - it drops disk cost ~50% at the price of slower queries, and needs a repository with the snapshot role",
+      "90 days is the default because that is what most application logs justify; audit data gets its own data stream and its own policy",
+      "no comments inside the phase objects on purpose: Elasticsearch rejects unknown fields, so a helpful _comment key would break the policy upload"
+    ]
+  },
+  "policy": {
+    "phases": {
+      "hot": {
+        "min_age": "0ms",
+        "actions": {
+          "rollover": {
+            "max_primary_shard_size": "50gb",
+            "max_age": "7d"
+          },
+          "set_priority": {
+            "priority": 100
+          }
+        }
+      },
+      "warm": {
+        "min_age": "7d",
+        "actions": {
+          "forcemerge": {
+            "max_primary_shard_count": 1
+          },
+          "set_priority": {
+            "priority": 50
+          }
+        }
+      },
+      "cold": {
+        "min_age": "30d",
+        "actions": {
+          "set_priority": {
+            "priority": 0
+          }
+        }
+      },
+      "delete": {
+        "min_age": "90d",
+        "actions": {
+          "delete": {}
+        }
+      }
+    }
+  }
+}

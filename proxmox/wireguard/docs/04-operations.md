@@ -21,7 +21,7 @@ sudo wg show wg0 dump     # interface \t key \t port \t fwmark \t peer \t psk \t
 `wg show` requires root for the private-key-free summary; the script handles that
 by using `sudo -n` and degrading to a note when it cannot.
 
-Prometheus, if you run the `observability-stack` from this monorepo, can scrape
+Prometheus, if you run the `observability/prometheus-stack` from this monorepo, can scrape
 `node_exporter`'s textfile collector with the script's output — or simply alert on
 `up{job="pbs-home"} == 0` and on a blackbox ICMP probe of `10.99.0.2`.
 

@@ -36,7 +36,9 @@ runbook, then the config it describes.
 
 | Directory | What it is | Proof it holds |
 |---|---|---|
-| [`observability-stack/`](observability-stack) | Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
+| [`observability/`](observability) — [`prometheus-stack/`](observability/prometheus-stack) | Metrics-first: Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
+| [`observability/zabbix/`](observability/zabbix) | The monitoring system that owns the network: agent/SNMP polling, 4 docs (architecture, templates+discovery, SNMPv3 & traps, alerting+escalation), tuned server/agent2 configs, API onboarding, audit script, 2 runbooks | `docker compose config`, 34 server parameters checked against 7.0's set, agent/compose consistency check, `shellcheck` |
+| [`observability/elk-stack/`](observability/elk-stack) | Logs you can search and keep: Elasticsearch 8.15 + Kibana + Logstash + Filebeat, data streams with an ILM hot→warm→cold→delete policy, ECS-normalised ingest, ssl/roles/API keys, 4 docs, 3 runbooks | `docker compose config`, ILM/template/pipeline structural checks (`check-configs.py`), `shellcheck` |
 | [`k8s-platform/`](k8s-platform) | kubeadm HA control plane (stacked etcd, audit policy, PSA admission), PSA-labelled namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, app base + staging/prod overlays, 4 runbooks | `kustomize build` → `kubeconform -strict` (19 objects), `shellcheck`, ansible syntax |
 | [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
 | [`databases/`](databases) | Split by topology: [`single-node/`](databases/single-node) — one-node **PostgreSQL 16**, **MySQL 8.4**, **MariaDB 11.4**, **SQL Server 2022**, each with its own tuning flags, init SQL, backup script and gotcha list; [`cluster/`](databases/cluster) — Postgres streaming + Patroni/PgBouncer, MariaDB Galera 3-node + MaxScale/HAProxy; [`runbooks/`](databases/runbooks) — failover, node recovery, restore drills | all 4 single-node stacks **started live** here (`select version()` in each README — MSSQL only after stopping the other three on this 3.9 GB host), `docker compose config` on all 8 stacks, `promtool` (21 rules), `shellcheck` |
@@ -67,7 +69,7 @@ flowchart LR
     proxmox --> pg
     iac[infrastructure-as-code<br/>terraform → VMs, ansible → hosts] -.provisions.-> proxmox
     iac -.provisions.-> k8s
-    iac -.configures.-> obs[observability-stack]
+    iac -.configures.-> obs[observability/prometheus-stack]
     swarm -.metrics/logs.-> obs
     k8s -.metrics/logs.-> obs
     pg -.exporters.-> obs
@@ -79,8 +81,10 @@ flowchart LR
 ```bash
 make validate                       # every gate in this repo, no credentials needed
 
-# observability: Prometheus + Grafana + Loki
-cd observability-stack && make up     # http://localhost:3000 (admin / see .env)
+# observability: three stacks, pick the ones you need
+cd observability/prometheus-stack && make up     # metrics + Grafana  :3000
+cd observability/zabbix         && make up     # SNMP/hosts/on-call  :8080
+cd observability/elk-stack      && make up     # searchable logs     :5601
 
 # databases: pick one
 cd databases/single-node/postgresql && docker compose up -d --wait   # one node, verified
@@ -122,10 +126,12 @@ cd ../../ansible && make site && make check
 | `shellcheck --severity=warning` | 15 scripts, including the replica bootstrap entrypoint |
 | `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
-| `shellcheck` + `bash -n` | 39 scripts repo-wide (25 under `proxmox/`, `silo/`, `nexus/`, `sast/`, `dast/`, `databases/`), plus `wg-audit.sh` (26 tunnel checks) |
+| `shellcheck` + `bash -n` | 44 scripts repo-wide (39 under `proxmox/`, `silo/`, `nexus/`, `sast/`, `dast/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
 | `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
 | `trivy fs` (real run) | `sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `k8s-platform/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
+| `zabbix/scripts/check-configs.py` | server parameters all exist in 7.0, caches above the floor, no literal DB password, agent/compose hostname consistent |
+| `elk-stack/scripts/check-configs.py` | ILM rolls over and deletes, template is a data stream with replicas 0 and a matching policy, pipeline uses ECS + `data_stream`, no 0.0.0.0 port bindings |
 | Nexus provisioning check | `nexus/scripts/check-groovy.py`: delimiter balance via a string-aware state machine, and every `repository.create*` / `addRole` under an existence guard |
 
 **What is *not* proven here:** no container was started in the environment this
@@ -180,7 +186,10 @@ config checks are what tell you whether a cluster matches this design.
 ## Layout
 
 ```
-observability-stack/   metrics + logs + alerting (Compose)
+observability/         three stacks
+  prometheus-stack/    metrics + Grafana + Loki + alerting
+  zabbix/              SNMP, inventory, escalation
+  elk-stack/           logs: data streams + ILM + Kibana
 k8s-platform/          cluster baseline, addons, workloads, runbooks
 ci-templates/          GitLab CI components with convergence checks
 databases/             single-node engines + Postgres/MariaDB clusters + drills

@@ -1,7 +1,14 @@
-# observability-stack
+# prometheus-stack
 
-Prometheus + Alertmanager + Grafana + Loki in one Compose project, with alerts
-and dashboards that are wired up **before** the first incident, not after.
+Prometheus + Alertmanager + Grafana + Loki in one Compose project, with alerts and
+dashboards that are wired up **before** the first incident, not after.
+
+Part of the [`observability/`](../) section, next to [`../zabbix`](../zabbix) and
+[`../elk-stack`](../elk-stack). Read [`../README.md`](../README.md) before choosing:
+this stack is the metrics-first one, and it ships Loki because "logs in the same
+Grafana pane as the metrics" is worth more than a second cluster to operate — unless
+you actually need full-text search at scale, in which case the ELK stack is the right
+answer and this Loki is the wrong one.
 
 Everything here is file-based and version-controlled: no clicking around in the
 Grafana UI, no hand-edited rule files on a box somewhere. `git log` is the
@@ -38,8 +45,7 @@ of raw counters.
 ## Quick start
 
 ```bash
-git clone git@github.com:poriyakhoshhemmat-design/observability-stack.git
-cd observability-stack
+cd observability/prometheus-stack
 make up            # creates .env from the example, renders alertmanager config, starts everything
 open http://localhost:3000
 ```

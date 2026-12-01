@@ -28,7 +28,7 @@ is stable: `cp1` is always `10.10.10.11`, no matter how many times it is rebuilt
 | Kubernetes node prep | **Ansible** — `ansible/roles/common/tasks/k8s-prereqs.yml` | `ansible/playbooks/k8s-prep.yml` |
 | Cluster bootstrap + workloads | `k8s-platform` (kubeadm, kustomize) | `k8s-platform/bootstrap`, CI |
 | Monitoring agent | **Ansible** — `ansible/roles/node_exporter` | `ansible/playbooks/monitoring.yml` |
-| Monitoring stack | `observability-stack` (in this monorepo) | cloned and composed by `ansible/playbooks/monitoring.yml` |
+| Monitoring stack | `observability/prometheus-stack` (in this monorepo) | cloned and composed by `ansible/playbooks/monitoring.yml` |
 
 The boundary is the point: nothing in `terraform/` installs software, nothing in
 `ansible/` creates hardware. Two tools, two directories, two Makefiles.
@@ -77,7 +77,7 @@ policy.
 - **State**: Terraform state belongs in a remote backend (commented example in
   `terraform/envs/lab/main.tf`). Local state plus a laptop disk is a lab that
   cannot be rebuilt by someone else.
-- **Alert rules**: only in `observability-stack`. Two sources of truth for an alert
+- **Alert rules**: only in `observability/prometheus-stack`. Two sources of truth for an alert
   is one alert too many.
 - **The monitoring stack is not duplicated**: `ansible/playbooks/monitoring.yml`
-  clones this monorepo and runs `docker compose` inside `observability-stack/`.
+  clones this monorepo and runs `docker compose` inside `observability/prometheus-stack/`.

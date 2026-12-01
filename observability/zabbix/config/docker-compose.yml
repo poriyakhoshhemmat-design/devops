@@ -1,0 +1,145 @@
+# One-site Zabbix 7.0 LTS: server + web + DB + one agent.
+#
+# The four services are the standard split, and the split is not decorative:
+# the server does the polling and the trigger evaluation, the web frontend is a PHP
+# app that only reads the DB, and the DB is where the whole thing gets slow.
+#
+#   docker compose up -d          # ~60 s to a serving frontend
+#   open http://localhost:8080    # Admin / zabbix  (change immediately)
+name: zabbix
+
+x-db-env: &db-env
+  POSTGRES_USER: ${POSTGRES_USER:-zabbix}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ${POSTGRES_DB:-zabbix}
+
+services:
+  db:
+    image: postgres:16.4-alpine
+    container_name: zbx-db
+    restart: unless-stopped
+    environment: *db-env
+    command:
+      # Zabbix's schema uses many small tables and a write-heavy history path; the
+      # defaults are fine, but a larger WAL and checkpoint timeout avoid the
+      # "checkpoint occurred too frequently" log spam once history ramps up.
+      - postgres
+      - -c
+      - max_connections=200          # server poolers + web + maintenance
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - wal_compression=on
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - log_min_duration_statement=2000
+    volumes:
+      - zbx_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zabbix} -d ${POSTGRES_DB:-zabbix}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    container_name: zbx-server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_SERVER_HOST: db
+      DB_SERVER_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-zabbix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-zabbix}
+      # Name shown in the UI; must be stable, it is stored in the DB and used by agents.
+      ZBX_SERVER_NAME: ${ZBX_SERVER_NAME:-zbx-lab}
+      # The image creates the schema on first boot only if the DB is empty.
+      ZBX_STARTPOLLERS: ${ZBX_STARTPOLLERS:-10}
+      ZBX_CACHESIZE: 64M
+      ZBX_HISTORYCACHESIZE: 64M
+      ZBX_VALUECACHESIZE: 128M
+    ports:
+      # 10051 is the trapper: agents in active mode and proxies connect here.
+      - "127.0.0.1:10051:10051"
+    volumes:
+      # Overrides the image's zabbix_server.conf. Mounted :ro so a running container
+      # can never rewrite the file you version-control.
+      - ./config/zabbix_server.conf:/etc/zabbix/zabbix_server.conf:ro
+      - zbx_server_alertscripts:/usr/lib/zabbix/alertscripts
+      - zbx_server_externalscripts:/usr/lib/zabbix/externalscripts
+    healthcheck:
+      # There is no HTTP endpoint on the server; a cheap and honest check is "the
+      # process is up and its listener is bound" - done with the server's own binary.
+      test: ["CMD-SHELL", "zabbix_server -R config_cache_reload -N 2>/dev/null | grep -q 'reload' || pgrep -x zabbix_server >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    container_name: zbx-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      server:
+        condition: service_started
+    environment:
+      DB_SERVER_HOST: db
+      POSTGRES_USER: ${POSTGRES_USER:-zabbix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-zabbix}
+      ZBX_SERVER_HOST: server
+      ZBX_SERVER_PORT: 10051
+      ZBX_SERVER_NAME: ${ZBX_SERVER_NAME:-zbx-lab}
+      # The frontend renders times in this TZ; the DB stores unix timestamps.
+      PHP_TZ: ${TZ:-Asia/Tehran}
+    ports:
+      - "127.0.0.1:${ZBX_WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/index.php || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # One agent so the stack is functional out of the box. In a real deployment agents
+  # run on the monitored hosts, not here - this one monitors the server's own host
+  # (which is exactly what you want for the first dashboard).
+  agent:
+    image: zabbix/zabbix-agent2:alpine-7.0-latest
+    container_name: zbx-agent
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_started
+    environment:
+      # Passive checks: the server connects to the agent on 10050, so it needs to
+      # know which address to use.
+      ZBX_SERVER_HOST: server
+      ZBX_SERVER_PORT: 10051
+      # Active checks: the agent connects out to the server's trapper. This is the
+      # direction that works through NAT and firewalls, which is why large estates
+      # run active-only agents.
+      ZBX_ACTIVE_ALLOW: "true"
+      ZBX_HOSTNAME: ${ZBX_AGENT_HOSTNAME:-zbx-agent}
+      # Host metadata lets the server auto-assign a template on autoregistration.
+      ZBX_HOSTMETADATA: "env:lab,role:monitoring"
+    volumes:
+      - ./config/zabbix_agent2.conf:/etc/zabbix/zabbix_agent2.conf:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "127.0.0.1:10050:10050"
+
+volumes:
+  zbx_db:
+  zbx_server_alertscripts:
+  zbx_server_externalscripts:

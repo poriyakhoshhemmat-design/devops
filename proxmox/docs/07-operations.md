@@ -60,7 +60,7 @@ for paging. For that, add one of:
 | `node_exporter` on each node instead of PVE metrics | medium | deep host metrics, but no guest/storage objects |
 | PBS own metrics endpoint | low | datastore usage, task history, verify results |
 
-This monorepo already runs Prometheus in `observability-stack/`; the natural
+This monorepo already runs Prometheus in `observability/prometheus-stack/`; the natural
 integration is `pve-exporter` plus `node_exporter`, with the PVE API token from
 `docs/06` scoped to `PVEAuditor`.
 
@@ -99,7 +99,7 @@ month" with no headroom is a known-date incident.
   command in most incidents.
 - Enable persistent journal (`/var/log/journal`) — a reboot otherwise erases the
   reason it rebooted.
-- Ship syslog to the log host (the `observability-stack` Loki from this repo):
+- Ship syslog to the log host (the `observability/prometheus-stack` Loki from this repo):
   `/etc/rsyslog.d/50-remote.conf` → `*.* @@log.lab.internal:1514`.
 - Task history is queryable: `pvesh get /nodes/pve1/tasks --limit 50
   --output-format yaml`, and every task's log is at `/var/log/pve/tasks`.

@@ -1,0 +1,140 @@
+# One-node Elasticsearch + Kibana + Logstash + one Filebeat.
+#
+# ES 8.x defaults are security ON, TLS ON. A lab with TLS means every curl needs -k and
+# every client needs a CA, so HTTP TLS is disabled here and BASIC auth stays on. That
+# is a lab-only trade: docs/04-security.md has the TLS configuration and what to flip.
+#
+# Cluster topology: single node, 1 primary shard, 0 replicas (a replica on a single
+# node is permanently unassigned and turns the cluster yellow forever).
+name: elk
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: elk-es
+    restart: unless-stopped
+    environment:
+      # single-node: no discovery, no quorum, no split-brain. NOT a cluster.
+      discovery.type: single-node
+      cluster.name: elk-lab
+      node.name: es-01
+      # Heap: 1g of the host's 4g. Never above 50% of RAM, never above 31g.
+      # -Xms must equal -Xmx: a resizing heap causes GC pauses and disk thrash.
+      ES_JAVA_OPTS: "-Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD in .env}
+      # Security on, HTTP TLS off (lab). Both must change together in production.
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      # Keep the node from filling the disk before the watermark can act.
+      xpack.ml.enabled: "false"
+      # Watermark settings live in elasticsearch.yml; these are the same defaults,
+      # stated here so they are visible next to the volume they protect.
+      cluster.routing.allocation.disk.threshold_enabled: "true"
+    ulimits:
+      # ES uses mmap and file descriptors heavily; the defaults are too low and the
+      # failure ("max file descriptors [4096] ... too low") is fatal at boot.
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "127.0.0.1:${ES_PORT:-9200}:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+      - ./config/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+      # Snapshot repository: a second volume, on purpose. A snapshot inside the data
+      # volume is not a backup (it dies with the node).
+      - es_snapshots:/usr/share/elasticsearch/snapshots
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -u elastic:$$ELASTIC_PASSWORD http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 90s          # a cold start with 1g heap takes ~60-90s
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    container_name: elk-kibana
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      # Kibana does NOT run as the elastic superuser: it needs a dedicated service
+      # account (kibana_system) whose password scripts/setup-security.sh sets.
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD:?set KIBANA_PASSWORD in .env}
+      # Needed for correct links when behind a reverse proxy; harmless locally.
+      SERVER_PUBLICBASEURL: ${KIBANA_PUBLIC_URL:-http://localhost:5601}
+      # Kibana keeps its saved objects in an ES index (not a local volume): if ES is
+      # restored from a snapshot, dashboards come back with it.
+      TELEMETRY_OPTIN: "false"
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 90s
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.15.3
+    container_name: elk-logstash
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      # Logstash's own heap is separate from ES's. 512m is plenty for a lab; size it
+      # by pipeline workers × batch, not by ingestion rate alone.
+      LS_JAVA_OPTS: "-Xms${LS_HEAP:-512m} -Xmx${LS_HEAP:-512m}"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD in .env}
+      # Pipeline settings: workers = CPU cores (default is cores, made explicit).
+      PIPELINE_WORKERS: ${LS_WORKERS:-2}
+      # Backpressure: when the queue is full, Logstash stops reading rather than
+      # dropping. Persistent queue survives a restart; see docs/03-ingest.md.
+      QUEUE_TYPE: persisted
+      PATH_QUEUE: /usr/share/logstash/data/queue
+      QUEUE_MAX_BYTES: ${LS_QUEUE_MB:-1024}mb
+    ports:
+      - "127.0.0.1:${LS_BEATS_PORT:-5044}:5044"     # beats input
+      - "127.0.0.1:${LS_API_PORT:-9600}:9600"       # monitoring API (health, metrics)
+    volumes:
+      - ./config/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./config/logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ls_queue:/usr/share/logstash/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9600/ | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # One Filebeat reading this host's container logs. On real hosts Filebeat runs on
+  # the app servers; this instance exists so the pipeline is verifiable end to end.
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    container_name: elk-filebeat
+    restart: unless-stopped
+    depends_on:
+      logstash:
+        condition: service_started
+    user: root                      # needed to read /var/lib/docker/containers
+    command: ["filebeat", "-e", "-strict.perms=false"]
+    volumes:
+      - ./config/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Filebeat's registry (read offsets) must persist or it re-ships everything.
+      - fb_data:/usr/share/filebeat/data
+
+volumes:
+  es_data:
+  es_snapshots:
+  ls_queue:
+  fb_data:

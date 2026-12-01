@@ -67,7 +67,7 @@ after it, the mount is stale for anything still running — restart those guests
 - Multipath (iSCSI) or an HA NFS pair — one controller is one outage.
 - `hard` mounts + generous `timeo`, never `soft` for VM disks.
 - Monitor the export from outside the NAS (`showmount` probe in
-  `observability-stack`, or a blackbox TCP check on 2049).
+  `observability/prometheus-stack`, or a blackbox TCP check on 2049).
 - Keep a PBS copy of everything on the NAS-backed storage; that is what you restore
   while the NAS is being fixed.
 
