@@ -1,0 +1,22 @@
+{
+  "log-driver": "{{ docker_log_driver }}",
+  "log-opts": {
+    "max-size": "{{ docker_log_max_size }}",
+    "max-file": "{{ docker_log_max_file }}",
+    "compress": "true"
+  },
+  "live-restore": {{ docker_live_restore | bool | to_json }},
+  "default-address-pools": [
+{% for pool in docker_default_address_pools %}
+    { "base": "{{ pool.base }}", "size": {{ pool.size }} }{% if not loop.last %},{% endif %}
+{% endfor %}
+  ],
+  "metrics-addr": "{{ docker_metrics_addr }}",
+  "experimental": false,
+  "userland-proxy": false,
+  "no-new-privileges": true,
+  "icc": true,
+  "max-concurrent-downloads": 6,
+  "max-concurrent-uploads": 6,
+  "storage-driver": "overlay2"
+}

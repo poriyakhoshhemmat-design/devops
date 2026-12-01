@@ -1,10 +1,10 @@
 <div align="center">
 
-# Poriya Khoshhemmat
+# devops
 
-### DevOps Engineer — Linux · Containers-Orscheration · CI/CD · Observability · Database
+### DevOps engineering monorepo — Linux · Containers & Orchestration · CI/CD · Observability · Database · Infrastructure as code
 
-*I build the plumbing that keeps products shipping: hardened Linux hosts, reproducible pipelines, orchestrated workloads, and dashboards that actually wake someone up at 3am.*
+*Five subsystems that run, with the runbooks that make them survivable — and one `make validate` that proves the configs still parse.*
 
 [![Linux](https://img.shields.io/badge/Linux-0b1f2a?style=for-the-badge&logo=linux&logoColor=white)](https://kernel.org)
 [![Docker](https://img.shields.io/badge/Docker-0b1f2a?style=for-the-badge&logo=docker&logoColor=2496ED)](https://docker.com)
@@ -12,7 +12,7 @@
 [![GitLab CI](https://img.shields.io/badge/GitLab%20CI-0b1f2a?style=for-the-badge&logo=gitlab&logoColor=FC6D26)](https://about.gitlab.com)
 [![Prometheus](https://img.shields.io/badge/Prometheus-0b1f2a?style=for-the-badge&logo=prometheus&logoColor=E6522C)](https://prometheus.io)
 [![Grafana](https://img.shields.io/badge/Grafana-0b1f2a?style=for-the-badge&logo=grafana&logoColor=F46800)](https://grafana.com)
-[![Elastic](https://img.shields.io/badge/ELK-0b1f2a?style=for-the-badge&logo=elastic&logoColor=005571)](https://elastic.co)
+[![Elastic](https://img.shields.io/badge/ELK-0b1f2a?style=for-the-badge&logo=elastic&logoColor=005557)](https://elastic.co)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-0b1f2a?style=for-the-badge&logo=postgresql&logoColor=4169E1)](https://postgresql.org)
 [![MariaDB](https://img.shields.io/badge/MariaDB-0b1f2a?style=for-the-badge&logo=mariadb&logoColor=003545)](https://mariadb.org)
 
@@ -22,132 +22,144 @@
 
 ## About
 
-DevOps engineer focused on **infrastructure that survives contact with production**.
-I work the full path — from bare-metal provisioning and network segmentation up
-through container orchestration, delivery automation, and the observability stack
-that tells you whether any of it is actually healthy.
+DevOps engineer working the full path: **Linux and networking → containers and
+orchestration → delivery automation → observability → data platforms**.
 
-- **Platform:** Debian/Ubuntu & RHEL family, systemd, firewalling, routing, TLS, DNS
-- **Containers:** Docker, Compose, Docker Swarm, Kubernetes (kubeadm / managed)
-- **Delivery:** GitLab CI/CD pipelines, artifact registries, blue/green & rolling deploys, Ansible, Terraform
-- **Observability:** Prometheus + Alertmanager + Grafana, Loki, ELK (Elasticsearch / Logstash / Kibana), node & blackbox exporters
-- **Data:** PostgreSQL streaming replication & failover, MariaDB Galera clusters, backup/restore drills
-- **Edge:** Nginx / Traefik reverse proxies, Let's Encrypt automation, zero-downtime cutovers
+This repository is the code behind that sentence. Each directory is a working
+subsystem with its own `Makefile`, validation gate, alert rules and runbook — not
+a snippet collection. Read it the way you would read a handover: start with the
+runbook, then the config it describes.
 
 > Prefer boring, documented, reproducible infrastructure over clever infrastructure.
 
----
+## What's inside
+
+| Directory | What it is | Proof it holds |
+|---|---|---|
+| [`observability-stack/`](observability-stack) | Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
+| [`k8s-platform/`](k8s-platform) | kubeadm HA control plane (stacked etcd, audit policy, PSA admission), PSA-labelled namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, app base + staging/prod overlays, 4 runbooks | `kustomize build` → `kubeconform -strict` (19 objects), `shellcheck`, ansible syntax |
+| [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
+| [`db-ha-playbooks/`](db-ha-playbooks) | PostgreSQL 16 streaming replication (self-bootstrapping replica) + PgBouncer/Patroni configs; MariaDB 11.4 Galera 3-node with MaxScale/HAProxy; failover and restore drills | `docker compose config` (both stacks + profile), `promtool check rules` (21 rules), `shellcheck` |
+| [`homelab-infra/`](homelab-infra) | OpenTofu VMs on Proxmox, Ansible hardening (sshd validated before restart, ufw before enable, chrony, fail2ban), Docker + Swarm, kubeadm node prep, verification playbook | `ansible-playbook --syntax-check` (7 playbooks), `tofu init`/`validate`/`fmt -check` |
+| [`docs/stack-matrix.md`](docs/stack-matrix.md) | What "set up" actually includes per stack — host hardening, Swarm update policies, kubeadm HA, pipeline shape, Prometheus design, Postgres/MariaDB HA | scope document / definition of done |
+
+## Architecture
+
+How the pieces connect when all five are deployed:
+
+```mermaid
+flowchart LR
+    dev([Developer]) --> git[GitLab]
+    git --> ci[ci-templates<br/>lint · test · build · scan]
+    ci --> reg[(Registry)]
+    reg --> swarm[Docker Swarm]
+    reg --> k8s[Kubernetes<br/>k8s-platform]
+    swarm --> pg[(PostgreSQL<br/>primary + standby)]
+    k8s --> pg
+    pg --> galera[(MariaDB Galera<br/>3 node)]
+    homelab[homelab-infra<br/>OpenTofu + Ansible] -.provisions.-> swarm
+    homelab -.provisions.-> k8s
+    homelab -.provisions.-> obs[observability-stack]
+    swarm -.metrics/logs.-> obs
+    k8s -.metrics/logs.-> obs
+    pg -.exporters.-> obs
+    obs --> oncall([Alertmanager → on-call])
+```
+
+## Quick start
+
+```bash
+make validate                       # every gate in this repo, no credentials needed
+
+# observability: Prometheus + Grafana + Loki
+cd observability-stack && make up     # http://localhost:3000 (admin / see .env)
+
+# databases: pick one
+cd db-ha-playbooks && make pg-up && make pg-status           # primary + replica
+cd db-ha-playbooks && make galera-up && make galera-status    # 3-node cluster
+
+# kubernetes: bootstrap from prepared nodes
+cd k8s-platform && make platform && make addons && make apply OVERLAY=staging
+
+# infrastructure: VMs, then configuration
+cd homelab-infra/terraform/envs/lab && tofu init && tofu apply
+cd homelab-infra && make site && make check
+```
+
+## Validation
+
+`make validate` at the root runs the same gates each subproject documents:
+
+| Gate | Covers |
+|---|---|
+| `docker compose config -q` (incl. `--profile`) | observability stack, both database stacks, MaxScale profile |
+| `promtool check config` / `check rules` | scrape wiring + 41 alerting and recording rules |
+| `kustomize build` → `kubeconform -strict -kubernetes-version 1.30.0` | every rendered Kubernetes object, prod and staging |
+| `ansible-playbook --syntax-check` | 7 homelab playbooks + the k8s preflight play |
+| `tofu init -backend=false` → `validate` → `fmt -check` | Proxmox VM module and lab environment |
+| `shellcheck --severity=warning` | 15 scripts, including the replica bootstrap entrypoint |
+| `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
+
+**What is *not* proven here:** no container was started in the environment this
+was authored in (no registry access there), so replication streaming, Galera SST
+and the Grafana render are unverified at runtime. Every subproject README states
+this in a "Verification status" table, and the health-check scripts
+(`check_replication.sh`, `check_galera.sh`) exist precisely to prove a topology
+after `make up`. Run them first when you deploy this.
 
 ## What I actually run
 
 | Domain | What that means in practice |
 |---|---|
-| **Linux & Networking** | Hardened hosts, users/SSH/key policy, systemd units & timers, nftables/ufw rules, VLANs, static routing, DNS, MTU/segmentation debugging, reverse proxies with automated TLS |
-| **Containers & Orchestration** | Multi-stage images, non-root containers, healthchecks, Compose stacks, Swarm services with rolling updates & secrets, Kubernetes Deployments/StatefulSets, Ingress, HPA, NetworkPolicies |
-| **CI/CD & Automation** | GitLab CI pipelines (lint → test → build → scan → deploy), multi-environment stages, manual gates, container registry, Ansible roles & inventories, Terraform modules with remote state |
-| **Monitoring & Logging** | Prometheus scrape design and recording rules, Alertmanager routing to real on-call channels, Grafana dashboards (USE / RED), Loki & ELK pipelines, retention and cardinality control |
-| **Databases & HA** | PostgreSQL primary/standby with streaming replication and promotion, MariaDB Galera multi-master, PgBouncer pooling, pgBackRest / mariadb-backup schedules and restore tests |
-| **Reliability** | Backup verification, disaster-recovery runbooks, capacity planning, upgrade playbooks, incident postmortems, SLOs and error budgets |
-
----
-
-## Reference architecture
-
-The shape most of my stacks converge on — delivery on the left, observability on the right, data tier at the bottom:
-
-```mermaid
-flowchart LR
-    dev([Developer]) --> git[GitLab Repo]
-    git --> ci[GitLab CI<br/>lint · test · build · scan]
-    ci --> reg[(Container Registry)]
-    reg --> deploy{Deploy target}
-    deploy --> swarm[Docker Swarm<br/>services + secrets]
-    deploy --> k8s[Kubernetes<br/>Deployments · Ingress · HPA]
-    swarm --> db[(PostgreSQL<br/>primary + standby)]
-    k8s --> db
-    db --> galera[(MariaDB Galera<br/>3-node cluster)]
-    swarm -.metrics.-> prom[Prometheus]
-    k8s -.metrics.-> prom
-    db -.exporters.-> prom
-    prom --> am[Alertmanager] --> oncall([On-call])
-    prom --> graf[Grafana]
-    swarm -.logs.-> elk[ELK / Loki]
-    k8s -.logs.-> elk
-    elk --> graf
-    nginx[Nginx / Traefik<br/>TLS + routing] --> swarm
-    nginx --> k8s
-```
-
----
+| **Linux & Networking** | Hardened hosts, SSH/key policy, systemd units & timers, nftables/ufw, VLANs, static routing, DNS, MTU debugging, reverse proxies with automated TLS |
+| **Containers & Orchestration** | Multi-stage images, non-root containers, healthchecks, Compose stacks, Swarm services with rolling updates & secrets, Deployments/StatefulSets, Ingress, HPA, NetworkPolicies |
+| **CI/CD & Automation** | GitLab pipelines (lint → test → build → scan → deploy), multi-environment stages, manual gates, registries, Ansible roles & inventories, Terraform modules |
+| **Monitoring & Logging** | Prometheus scrape design and recording rules, Alertmanager routing, Grafana USE/RED dashboards, Loki & ELK pipelines, retention and cardinality control |
+| **Databases & HA** | PostgreSQL primary/standby with promotion, MariaDB Galera multi-master, PgBouncer pooling, pgBackRest / mariabackup schedules and restore tests |
+| **Reliability** | Backup verification, DR runbooks, capacity planning, upgrade playbooks, postmortems, SLOs |
 
 ## Toolchain
 
-### Systems & networking
+**Systems** — Debian/Ubuntu/RHEL, systemd, nftables/ufw/fail2ban, SSH/PAM/sudo policy, sysctl tuning, Nginx/Traefik/HAProxy, BIND/dnsmasq, Certbot
 
-- Debian / Ubuntu / RHEL family, systemd (units, timers, journald), cron, logrotate
-- nftables, ufw, fail2ban, SSH/PAM/sudo policy, sysctl & kernel tuning
-- Nginx, Traefik, HAProxy, BIND / dnsmasq, Certbot (ACME automation)
+**Containers** — Docker Engine + BuildKit, Compose, Swarm (services, secrets, rolling updates, overlay networks), Kubernetes (kubeadm, k3s, Helm, ingress-nginx, cert-manager), containerd, Harbor/GitLab Registry
 
-### Containers & orchestration
-- Docker Engine, BuildKit, multi-stage builds, Compose
-- Docker Swarm: services, rolling updates, secrets/configs, overlay networks
-- Kubernetes: kubeadm, k3s, Helm, kubectl, ingress-nginx, cert-manager
-- containerd, Harbor / GitLab Container Registry
+**Delivery** — GitLab CI/CD components, protected branches/environments, BuildKit cache, Trivy gates, Ansible (roles, inventories), Terraform/OpenTofu (modules, remote state), Bash/Python tooling
 
-### Delivery & infrastructure as code
-- GitLab CI/CD, Git (protected branches, review flow), pipeline templates/components
-- Ansible (roles, inventories, vault), Terraform (modules, remote state)
-- Bash/Python automation, Makefiles, pre-commit hooks
+**Observability** — Prometheus, Alertmanager, Pushgateway, recording rules, node/blackbox/postgres/mysqld exporters, cAdvisor, Grafana provisioning-as-code, Loki + Promtail, Elasticsearch + Logstash/Fluent Bit + Kibana
 
-### Observability
-- Prometheus, Alertmanager, Pushgateway, recording rules
-- node_exporter, blackbox_exporter, postgres_exporter, mysqld_exporter, cAdvisor
-- Grafana dashboards & unified alerting, provisioning-as-code
-- Loki + Promtail, Elasticsearch + Logstash/Fluent Bit + Kibana, ILM policies
+**Data** — PostgreSQL 15/16 (streaming replication, PgBouncer, pgBackRest, Patroni), MariaDB 10.x/11.x (Galera, MaxScale, mariabackup), Redis, logical & physical replication, backup/restore drills
 
-### Data
-- PostgreSQL 15/16: streaming replication, PgBouncer, pgBackRest
-- MariaDB 10.x/11.x: Galera, MaxScale, mariabackup
-- Redis, logical & physical replication, backup/restore drills
+## Design principles
 
----
+1. **Reproducible or it didn't happen** — no hand-edited config on a host; if it isn't in git, it's a rumour.
+2. **Instrument first** — metrics, logs and alerts ship with the service, not after the outage.
+3. **Restore-tested backups** — an untested backup is a hope. Both database stacks ship drill scripts.
+4. **Runbooks over heroics** — the fix is written down before it is needed twice.
+5. **Gates fail closed** — a `shellcheck` warning, a Trivy `HIGH`, a failed rollout: the pipeline goes red.
+6. **Boring on purpose** — official upstream images, explicit versions, no clever indirection.
 
-## Selected work
+## Layout
 
-| Repository | What it is |
-|---|---|
-| [`observability-stack`](https://github.com/poriyakhoshhemmat-design/observability-stack) | Prometheus + Alertmanager + Grafana + Loki in one Compose project: file-based discovery, 20 alert rules, provisioned dashboards, alert runbook |
-| [`k8s-platform`](https://github.com/poriyakhoshhemmat-design/k8s-platform) | kubeadm HA baseline: audit policy, PSA namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, upgrade/DR runbooks |
-| [`ci-templates`](https://github.com/poriyakhoshhemmat-design/ci-templates) | GitLab CI components for build, test, scan and deploy — with real convergence checks and automatic rollback |
-| [`db-ha-playbooks`](https://github.com/poriyakhoshhemmat-design/db-ha-playbooks) | PostgreSQL streaming replication and MariaDB Galera: health checks, 21 alert rules, failover and restore drills |
-| [`homelab-infra`](https://github.com/poriyakhoshhemmat-design/homelab-infra) | OpenTofu VMs on Proxmox + Ansible hardening, Docker/Swarm, kubeadm node prep, verification playbook |
+```
+observability-stack/   metrics + logs + alerting (Compose)
+k8s-platform/          cluster baseline, addons, workloads, runbooks
+ci-templates/          GitLab CI components with convergence checks
+db-ha-playbooks/       PostgreSQL streaming replication, MariaDB Galera
+homelab-infra/         OpenTofu VMs + Ansible hardening and orchestration
+docs/stack-matrix.md   per-stack definition of done
+Makefile               validate every gate; convenience entry points
+```
 
-Each one is validated by its own checks (compose model, `promtool`, `kubeconform -strict`, `shellcheck`, `ansible-playbook --syntax-check`, `tofu validate`).
-They are private while they get polished — ask and I will grant access.
-
----
-
-## How I work
-
-1. **Reproducible or it didn't happen** — if it isn't in code, it's a rumor.
-2. **Instrument first** — ship metrics, logs and alerts with the service, not after the outage.
-3. **Restore-tested backups** — an untested backup is a hope, not a backup.
-4. **Runbooks over heroics** — the fix should be written down before it's needed twice.
-
----
-
-<div align="center">
-
-![GitHub stats](https://github-readme-stats.vercel.app/api?username=poriyakhoshhemmat-design&show_icons=true&hide_border=true&theme=transparent&count_private=true)
-![Top languages](https://github-readme-stats.vercel.app/api/top-langs/?username=poriyakhoshhemmat-design&layout=compact&hide_border=true&theme=transparent)
-
-</div>
-
----
+Each directory is a self-contained project: its own README, Makefile, validation
+and runbooks. Nothing here needs a cluster to validate; everything needs one to
+run.
 
 ## Contact
 
 - GitHub: [@poriyakhoshhemmat-design](https://github.com/poriyakhoshhemmat-design)
 - Open to: platform engineering, SRE/DevOps contracts, infrastructure reviews
 
-<sub>Profile source lives in this repository — `README.md` is the rendered page.</sub>
+## License
+
+MIT — see [LICENSE](LICENSE).

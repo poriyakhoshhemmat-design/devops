@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Quota and limits only exist inside an existing namespace.
+resources:
+  - limits/team-quota.yaml

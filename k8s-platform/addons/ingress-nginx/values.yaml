@@ -1,0 +1,69 @@
+# ingress-nginx: helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx -n ingress-nginx -f addons/ingress-nginx/values.yaml
+controller:
+  replicaCount: 2
+
+  # Host networking keeps the source IP intact for the app and its logs.
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+
+  kind: DaemonSet
+  daemonset:
+    useHostPort: true
+
+  service:
+    type: NodePort
+    nodePorts:
+      http: 30080
+      https: 30443
+
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      namespace: monitoring
+      additionalLabels:
+        release: kube-prometheus-stack
+
+  config:
+    # Security-relevant defaults, not style choices.
+    ssl-protocols: "TLSv1.2 TLSv1.3"
+    ssl-ciphers: "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
+    hsts: "true"
+    hsts-max-age: "31536000"
+    hsts-include-subdomains: "true"
+    server-tokens: "false"
+    use-gzip: "true"
+    gzip-types: "application/json application/javascript text/css text/plain text/xml"
+    proxy-body-size: "16m"
+    proxy-connect-timeout: "10"
+    proxy-read-timeout: "60"
+    keep-alive-requests: "10000"
+    upstream-keepalive-connections: "320"
+
+  admissionWebhooks:
+    certManager:
+      enabled: false          # cert-manager issues the webhook certs
+    patch:
+      enabled: true
+
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "10254"
+
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: ingress-nginx
+          app.kubernetes.io/component: controller
+
+  priorityClassName: system-cluster-critical
+
+defaultBackend:
+  enabled: false

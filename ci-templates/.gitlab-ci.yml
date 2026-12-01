@@ -1,0 +1,26 @@
+# Self-test: this repo lints its own templates with the same gates it ships.
+include:
+  - local: templates/shellcheck/template.yml
+    inputs:
+      stage: lint
+      paths: scripts
+      job_name: shellcheck-self
+
+stages:
+  - lint
+  - validate
+
+shellcheck-self:
+  stage: lint
+
+validate-templates:
+  stage: validate
+  image: python:3.12-alpine
+  before_script:
+    - apk add --no-cache bash curl
+    - pip install --no-cache-dir pyyaml
+  script:
+    - bash scripts/validate.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH

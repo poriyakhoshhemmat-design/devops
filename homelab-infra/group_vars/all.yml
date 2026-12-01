@@ -1,0 +1,37 @@
+---
+# Defaults for every host in the lab.
+timezone: Asia/Tehran
+common_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - htop
+  - vim
+  - tmux
+  - rsync
+  - unzip
+  - chrony
+  - ufw
+  - fail2ban
+  - unattended-upgrades
+
+# SSH hardening (see roles/common/templates/sshd_config.j2)
+sshd_permit_root_login: "no"
+sshd_password_auth: "no"
+sshd_max_auth_tries: 3
+sshd_client_alive_interval: 300
+
+# Firewall: default deny in, explicit allows. Keep SSH before ufw is enabled or
+# you will lock yourself out on the next reconnect.
+ufw_allowed_tcp:
+  - 22
+ufw_enabled: true
+
+# Monitoring agent every host runs.
+node_exporter_version: "1.8.1"
+node_exporter_port: 9100
+node_exporter_textfile_dir: /var/lib/node_exporter/textfile
+
+# Reverse proxy for internal services (optional per host).
+nginx_enabled: false

@@ -1,0 +1,129 @@
+---
+# Baseline for every host: packages, time, users, SSH, firewall, unattended fixes.
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install baseline packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Read the current timezone
+  ansible.builtin.command: timedatectl show -p Timezone --value
+  register: current_tz
+  changed_when: false
+  failed_when: false
+
+- name: Set timezone
+  ansible.builtin.command: "timedatectl set-timezone {{ timezone }}"
+  when: current_tz.stdout | default('') | trim != timezone
+
+- name: Ensure /etc/timezone matches (idempotent check)
+  ansible.builtin.copy:
+    content: "{{ timezone }}\n"
+    dest: /etc/timezone
+    mode: "0644"
+
+- name: Create admin users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+    create_home: true
+  loop: "{{ admin_users }}"
+
+- name: Ensure each admin has an .ssh directory
+  ansible.builtin.file:
+    path: "/home/{{ item.name }}/.ssh"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ admin_users }}"
+
+- name: Authorise admin SSH keys
+  ansible.builtin.copy:
+    dest: "/home/{{ item.name }}/.ssh/authorized_keys"
+    content: "{{ item.ssh_public_key }}\n"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  loop: "{{ admin_users }}"
+
+- name: Allow passwordless sudo for the ops group
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-ops
+    content: "%sudo ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+- name: Configure chrony with lab NTP servers
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony/chrony.conf
+    mode: "0644"
+  notify: Restart chrony
+
+- name: Harden sshd
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    mode: "0600"
+    validate: "/usr/sbin/sshd -t -f %s"
+  notify: Restart sshd
+
+- name: Set UFW default deny incoming
+  ansible.builtin.command: "ufw default deny incoming"
+  changed_when: false
+
+- name: Set UFW default allow outgoing
+  ansible.builtin.command: "ufw default allow outgoing"
+  changed_when: false
+
+- name: Allow SSH before enabling the firewall
+  ansible.builtin.command: "ufw allow {{ item }}/tcp"
+  loop: "{{ ufw_allowed_tcp }}"
+  changed_when: false
+
+- name: Allow extra TCP ports declared by roles
+  ansible.builtin.command: "ufw allow {{ item }}/tcp"
+  loop: "{{ ufw_extra_tcp | default([]) }}"
+  changed_when: false
+
+- name: Enable UFW
+  ansible.builtin.command: "ufw --force enable"
+  args:
+    creates: /etc/ufw/ufw.conf
+  when: ufw_enabled | bool
+
+- name: Enable fail2ban for sshd
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/sshd.local
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      maxretry = 4
+      findtime = 10m
+      bantime = 1h
+  notify: Restart fail2ban
+
+- name: Unattended security upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+
+- name: Never reboot automatically on control planes
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/51-unattended-no-reboot
+    mode: "0644"
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "false";
+  when: node_role | default('worker') == 'control-plane'

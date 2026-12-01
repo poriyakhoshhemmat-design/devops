@@ -1,0 +1,78 @@
+---
+# Swarm: first manager initialises, everyone else joins.
+# Idempotent: a node already in the cluster is left alone.
+- name: Read local swarm state
+  ansible.builtin.command: docker info --format "{% raw %}{{ .Swarm.LocalNodeState }}{% endraw %}"
+  register: swarm_state
+  changed_when: false
+  failed_when: false
+
+- name: Initialise the swarm on the first manager
+  ansible.builtin.command: >
+    docker swarm init
+    --advertise-addr {{ docker_swarm_addr }}
+    --default-addr-pool {{ docker_default_address_pools[0].base }}/{{ docker_default_address_pools[0].size }}
+    --task-history-limit 5
+  when:
+    - inventory_hostname == groups['swarm_managers'][0]
+    - swarm_state.stdout | trim != 'active'
+
+- name: Check whether this node is already a manager
+  ansible.builtin.command: docker info --format "{% raw %}{{ .Swarm.ControlAvailable }}{% endraw %}"
+  register: swarm_control
+  changed_when: false
+  failed_when: false
+
+- name: Fetch join tokens from the first manager
+  ansible.builtin.command: "docker swarm join-token -q {{ item }}"
+  delegate_to: "{{ groups['swarm_managers'][0] }}"
+  run_once: true
+  loop:
+    - manager
+    - worker
+  register: swarm_tokens
+
+- name: Record tokens as facts
+  ansible.builtin.set_fact:
+    swarm_manager_token: "{{ swarm_tokens.results[0].stdout | trim }}"
+    swarm_worker_token: "{{ swarm_tokens.results[1].stdout | trim }}"
+
+- name: Join additional managers
+  ansible.builtin.command: >
+    docker swarm join
+    --token {{ swarm_manager_token }}
+    --advertise-addr {{ docker_swarm_addr }}
+    {{ hostvars[groups['swarm_managers'][0]].docker_swarm_addr }}:2377
+  when:
+    - inventory_hostname in groups['swarm_managers']
+    - inventory_hostname != groups['swarm_managers'][0]
+    - swarm_state.stdout | trim != 'active'
+
+- name: Join workers
+  ansible.builtin.command: >
+    docker swarm join
+    --token {{ swarm_worker_token }}
+    {{ hostvars[groups['swarm_managers'][0]].docker_swarm_addr }}:2377
+  when:
+    - inventory_hostname in groups['swarm']
+    - inventory_hostname not in groups['swarm_managers']
+    - swarm_state.stdout | trim != 'active'
+
+- name: Label worker nodes for placement constraints
+  ansible.builtin.command: >
+    docker node update --label-add {{ hostvars[inventory_hostname].node_labels | default('role=general') | replace('=', '=') }}
+    {{ inventory_hostname }}
+  delegate_to: "{{ groups['swarm_managers'][0] }}"
+  changed_when: false
+  when: hostvars[inventory_hostname].node_labels is defined
+
+- name: Report the cluster state
+  ansible.builtin.command: docker node ls
+  delegate_to: "{{ groups['swarm_managers'][0] }}"
+  run_once: true
+  changed_when: false
+  register: swarm_nodes
+
+- name: Show nodes
+  ansible.builtin.debug:
+    var: swarm_nodes.stdout_lines

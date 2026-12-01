@@ -1,0 +1,26 @@
+# HTTP / TCP / ICMP probes for blackbox_exporter.
+# `module` selects the probe type defined in blackbox/blackbox.yml.
+
+- targets: ["http://grafana:3000/api/health"]
+  labels:
+    module: http_2xx
+    env: local
+    kind: internal
+
+- targets: ["tcp://alertmanager:9093"]
+  labels:
+    module: tcp_connect
+    env: local
+    kind: internal
+
+- targets: ["https://github.com"]
+  labels:
+    module: http_2xx
+    env: local
+    kind: external
+
+- targets: ["https://expired.badssl.com"]
+  labels:
+    module: http_2xx
+    env: local
+    kind: negative-test

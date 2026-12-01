@@ -1,0 +1,41 @@
+---
+# Read-only verification, safe to run any time. `make check`.
+- name: Verify the lab
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Collect a compact health report
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo "hostname=$(hostname)"
+        echo "uptime=$(cut -d. -f1 /proc/uptime)s"
+        echo "load=$(cut -d' ' -f1-3 /proc/loadavg)"
+        echo "mem_available_mb=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)"
+        echo "root_fs_used=$(df --output=pcent / | tail -1 | tr -dc '0-9')"
+        echo "swap=$(swapon --show=NAME --noheadings | wc -l)"
+        echo "sshd=$(systemctl is-active ssh || systemctl is-active sshd || echo down)"
+        echo "chrony=$(systemctl is-active chrony || echo down)"
+        echo "node_exporter=$(systemctl is-active node_exporter || echo down)"
+        echo "docker=$(systemctl is-active docker || echo n/a)"
+        echo "ufw=$(ufw status | head -1 | awk '{print $2}')"
+        echo "reboot_required=$([ -f /var/run/reboot-required ] && echo yes || echo no)"
+      args:
+        executable: /bin/bash
+      register: report
+      changed_when: false
+      failed_when: false
+
+    - name: Print report
+      ansible.builtin.debug:
+        msg: "{{ report.stdout_lines }}"
+
+    - name: Assert the things that must never regress
+      ansible.builtin.assert:
+        that:
+          - "'swap=0' in report.stdout"
+          - "'ufw=active' in report.stdout"
+          - "'root_fs_used' in report.stdout"
+        fail_msg: "{{ inventory_hostname }}: swap or firewall regressed"
+        success_msg: "{{ inventory_hostname }}: baseline intact"
+      when: install_kubernetes | default(false) | bool

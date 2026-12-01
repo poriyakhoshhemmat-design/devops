@@ -1,0 +1,19 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+
+# Ansible
+*.retry
+.collections/
+vault.yml
+.ansible/
+
+# Machines
+*.log
+/tmp/

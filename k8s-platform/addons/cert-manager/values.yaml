@@ -1,0 +1,44 @@
+# cert-manager: helm upgrade --install cert-manager jetstack/cert-manager -n cert-manager \
+#   --set crds.enabled=true -f addons/cert-manager/values.yaml
+crds:
+  enabled: true
+  keep: true
+
+replicaCount: 2
+
+global:
+  leaderElection:
+    namespace: cert-manager
+
+# Prometheus operator picks these up (kube-prometheus-stack label).
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true
+    namespace: monitoring
+    labels:
+      release: kube-prometheus-stack
+
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+webhook:
+  replicaCount: 2
+  timeoutSeconds: 15
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+cainjector:
+  replicaCount: 2
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+startupapicheck:
+  enabled: true
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

@@ -1,0 +1,22 @@
+---
+# Docker engine settings shared by every docker host.
+docker_edition: "ce"
+docker_apt_channel: stable
+docker_users:
+  - ops
+docker_host_address: "unix:///var/run/docker.sock"
+
+# daemon.json values (roles/docker/templates/daemon.json.j2)
+docker_log_driver: local
+docker_log_max_size: "50m"
+docker_log_max_file: "3"
+docker_live_restore: true
+docker_default_address_pools:
+  - base: 172.17.0.0/16
+    size: 24
+docker_metrics_addr: "0.0.0.0:9323"
+
+# Swarm
+docker_swarm_enabled: true
+docker_swarm_interface: eth0
+docker_swarm_addr: "{{ ansible_default_ipv4.address }}"

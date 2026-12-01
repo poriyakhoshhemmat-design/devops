@@ -1,0 +1,32 @@
+# Shell/Bash lint + test component. Cheap gate, catches the mistakes that
+# infrastructure repos actually make (unquoted vars, set -e scoping).
+spec:
+  inputs:
+    stage:
+      default: lint
+    shellcheck_image:
+      default: koalaman/shellcheck-alpine:v0.10.0
+    paths:
+      default: "scripts"
+    exclude:
+      default: ""
+    severity:
+      default: "warning"
+    job_name:
+      default: shellcheck
+
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.shellcheck_image ]]
+  script:
+    - |
+      set -euo pipefail
+      mapfile -t files < <(find $[[ inputs.paths ]] -type f \( -name '*.sh' -o -name '*.bash' \) ! -name "*$[[ inputs.exclude ]]*")
+      if [ "${#files[@]}" -eq 0 ]; then echo "no shell scripts found in $[[ inputs.paths ]]"; exit 0; fi
+      printf 'checking %s files\n' "${#files[@]}"
+      shellcheck --severity=$[[ inputs.severity ]] --format=tty --shell=bash "${files[@]}"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+  interruptible: true

@@ -1,0 +1,17 @@
+# Managed by Ansible - chrony for the lab.
+pool {{ ntp_servers[0] }} iburst
+{% for server in ntp_servers[1:] %}
+pool {{ server }} iburst
+{% endfor %}
+
+# Never let a broken upstream stop local timekeeping.
+local stratum 10
+
+driftfile /var/lib/chrony/chrony.drift
+logdir /var/log/chrony
+maxupdateskew 100.0
+rtcsync
+makestep 1 3
+
+# Serve time to lab clients (optional; remove if not needed).
+# allow 10.0.0.0/8

@@ -1,0 +1,130 @@
+# PostgreSQL 16 primary + streaming replica on official images.
+#
+#   cp .env.example .env && make pg-up
+#   make pg-status        # replication state, lag, inactive slots
+#
+# Replica bootstraps itself with pg_basebackup from the primary (see
+# scripts/replica-bootstrap.sh) and stays read-only. No third-party image
+# catalog in the critical path - this is postgres:16 and the upstream entrypoint.
+name: pg-ha
+
+services:
+  pg-primary:
+    image: postgres:16
+    container_name: pg-primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${PG_SUPERUSER_PASSWORD:?set PG_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: ${PG_DATABASE:-appdb}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      PG_APP_USER: ${PG_APP_USER:-app}
+      PG_APP_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
+      PG_REPL_USER: ${PG_REPL_USER:-repl_user}
+      PG_REPL_PASSWORD: ${PG_REPL_PASSWORD:?set PG_REPL_PASSWORD in .env}
+      PG_EXPORTER_PASSWORD: ${PG_EXPORTER_PASSWORD:-exporter-pass-change-me}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      TZ: ${TZ:-UTC}
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - wal_keep_size=${PG_WAL_KEEP_SIZE:-512MB}
+      - -c
+      - wal_compression=on
+      - -c
+      - hot_standby=on
+      - -c
+      - synchronous_commit=on
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - log_checkpoints=on
+      - -c
+      - log_lock_waits=on
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+      - -c
+      - log_replication_commands=on
+      - -c
+      - deadlock_timeout=1s
+    volumes:
+      - pg_primary_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - pgbackrest_spool:/var/spool/pgbackrest
+      - pgbackrest_log:/var/log/pgbackrest
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${PG_DATABASE:-appdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    shm_size: 256mb
+    stop_grace_period: 60s
+
+  pg-replica:
+    image: postgres:16
+    container_name: pg-replica
+    restart: unless-stopped
+    # Runs as the postgres user: pg_basebackup must own the data directory.
+    user: postgres
+    environment:
+      PGPASSWORD: ${PG_REPL_PASSWORD:?set PG_REPL_PASSWORD in .env}
+      PG_REPL_USER: ${PG_REPL_USER:-repl_user}
+      PG_PRIMARY_HOST: pg-primary
+      PG_PRIMARY_PORT: 5432
+      PGDATA: /var/lib/postgresql/data/pgdata
+      TZ: ${TZ:-UTC}
+      # Needed by the upstream entrypoint on first start, unused afterwards.
+      POSTGRES_PASSWORD: ${PG_SUPERUSER_PASSWORD:-}
+      POSTGRES_DB: ${PG_DATABASE:-appdb}
+    entrypoint: ["/scripts/replica-bootstrap.sh"]
+    command:
+      - postgres
+      - -c
+      - hot_standby=on
+      - -c
+      - hot_standby_feedback=on
+      - -c
+      - max_connections=200
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - log_replication_commands=on
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+      - ./scripts/replica-bootstrap.sh:/scripts/replica-bootstrap.sh:ro
+      - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    ports:
+      - "${PG_REPLICA_PORT:-5433}:5432"
+    depends_on:
+      pg-primary:
+        condition: service_healthy
+    healthcheck:
+      # During basebackup the server is down on purpose: give it room.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 180s
+    shm_size: 256mb
+    stop_grace_period: 60s
+
+volumes:
+  pg_primary_data:
+  pg_replica_data:
+  pgbackrest_spool:
+  pgbackrest_log:

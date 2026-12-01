@@ -1,0 +1,118 @@
+# kube-prometheus-stack values - the monitoring baseline this platform ships with.
+# helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+#   -n monitoring --create-namespace -f addons/monitoring/values.yaml
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    retentionSize: 20GB
+    walCompression: true
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+    serviceMonitorSelectorNilUsesHelmValues: false   # pick up ServiceMonitors from any namespace
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 1Gi }
+      limits: { memory: 3Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          storageClassName: local-path
+          resources:
+            requests:
+              storage: 25Gi
+    additionalScrapeConfigs:
+      # Enable active probing of the ingress endpoint with blackbox_exporter.
+      - job_name: blackbox-ingress
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+              - https://api.lab.internal/healthz
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-exporter.monitoring.svc:9115
+
+  ingress:
+    enabled: false
+
+alertmanager:
+  alertmanagerSpec:
+    replicas: 2
+    retention: 120h
+    secrets: []
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 512Mi }
+
+grafana:
+  enabled: true
+  adminPassword: ""          # from a sealed secret / external secret, not git
+  defaultDashboardsEnabled: true
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+    datasources:
+      enabled: true
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+nodeExporter:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+kubeEtcd:
+  service:
+    enabled: true
+    port: 2381
+  serviceMonitor:
+    scheme: https
+    insecureSkipVerify: true
+
+kubeControllerManager:
+  endpoints: []              # populated by the control-plane selectors below
+  serviceMonitor:
+    https: true
+    insecureSkipVerify: true
+
+kubeScheduler:
+  serviceMonitor:
+    https: true
+    insecureSkipVerify: true
+
+kubeProxy:
+  serviceMonitor:
+    https: true
+    insecureSkipVerify: true
+
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    etcd: true
+    k8s: true
+    node: true
+    kubernetesApps: true
+    kubernetesResources: true
+    kubernetesStorage: true
+    kubernetesSystem: true
+    network: true

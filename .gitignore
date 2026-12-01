@@ -1,0 +1,30 @@
+# Secrets and generated state - never commit
+.env
+**/.env
+**/.env.*.local
+observability-stack/alertmanager/alertmanager.yml
+mariadb/galera-secrets.local.cnf
+
+# Terraform / OpenTofu
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!**/*.tfvars.example
+
+# Ansible
+*.retry
+**/.collections/
+
+# Backups and dumps
+backups/
+**/backups/
+*.dump
+*.sql.gz
+
+# Local tooling
+__pycache__/
+*.pyc
+.DS_Store
+/tmp/

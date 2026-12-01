@@ -1,0 +1,31 @@
+---
+# Full lab converge. Order matters: harden first (firewall + SSH), then engine,
+# then orchestrator, then monitoring agents.
+- import_playbook: harden.yml
+- import_playbook: docker.yml
+- import_playbook: k8s-prep.yml
+- import_playbook: swarm.yml
+- import_playbook: monitoring.yml
+
+- name: Final report
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Kernel and distribution
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ ansible_distribution }} {{ ansible_distribution_version }},
+          kernel {{ ansible_kernel }}, {{ ansible_processor_vcpus }} vCPU,
+          {{ (ansible_memtotal_mb / 1024) | round(1) }} GiB RAM,
+          timezone {{ ansible_date_time.tz }}
+
+    - name: Services that must be running
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      loop:
+        - ssh
+        - chrony
+        - node_exporter
+      register: svc
+      changed_when: false
+      failed_when: svc.rc != 0

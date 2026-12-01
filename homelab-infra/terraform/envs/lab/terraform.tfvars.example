@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars and fill in. Never commit the real file.
+proxmox_endpoint   = "https://pve.lab.internal:8006/"
+proxmox_api_token  = "terraform@pve!lab=00000000-0000-0000-0000-000000000000"
+proxmox_insecure   = true
+proxmox_node       = "pve"
+template_vm_id     = 9000
+datastore_id       = "local-lvm"
+bridge             = "vmbr0"
+vlan_id            = 10
+lab_gateway        = "10.10.10.1"
+lab_domain         = "lab.internal"
+ssh_public_key     = "ssh-ed25519 AAAA...replace-with-your-real-key ops@laptop"

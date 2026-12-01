@@ -1,0 +1,94 @@
+---
+# Kubernetes node prerequisites, applied to the kubernetes group only.
+- name: Disable swap at runtime
+  ansible.builtin.command: swapoff -a
+  changed_when: false
+
+- name: Disable swap in fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Load kernel modules
+  ansible.builtin.command: "modprobe {{ item }}"
+  loop:
+    - overlay
+    - br_netfilter
+  changed_when: false
+  failed_when: false
+
+- name: Persist kernel modules
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    mode: "0644"
+    content: |
+      overlay
+      br_netfilter
+
+- name: Sysctl for bridged traffic and forwarding
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-kubernetes.conf
+    mode: "0644"
+    content: |
+      net.bridge.bridge-nf-call-iptables  = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+      net.ipv4.ip_forward                 = 1
+
+- name: Apply sysctl
+  ansible.builtin.command: sysctl --system
+  changed_when: false
+
+- name: Install containerd
+  ansible.builtin.apt:
+    name: [containerd, conntrack, socat, ipset, nfs-common]
+    state: present
+
+- name: Containerd must use the systemd cgroup driver (kubelet depends on it)
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    mode: "0644"
+    content: |
+      version = 2
+      [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
+        SystemdCgroup = true
+  notify: Restart containerd
+
+- name: Add the Kubernetes apt repository
+  when: install_kubernetes | default(false) | bool
+  block:
+    - name: Install gpg and apt-transport
+      ansible.builtin.apt:
+        name: [gpg, apt-transport-https]
+        state: present
+
+    - name: Fetch the Kubernetes signing key
+      ansible.builtin.get_url:
+        url: https://pkgs.k8s.io/core:/stable:/v1.30/deb/Release.key
+        dest: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+        mode: "0644"
+
+    - name: Add the Kubernetes apt source
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/kubernetes.list
+        mode: "0644"
+        content: |
+          deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.asc] https://pkgs.k8s.io/core:/stable:/v1.30/deb/ /
+
+    - name: Install kubelet, kubeadm, kubectl
+      ansible.builtin.apt:
+        name: [kubelet, kubeadm, kubectl]
+        state: present
+        update_cache: true
+
+    - name: Pin Kubernetes packages so an apt upgrade cannot break version skew
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop: [kubelet, kubeadm, kubectl]
+
+    - name: Keep kubelet from starting before the node joins
+      ansible.builtin.systemd:
+        name: kubelet
+        enabled: true
+        state: stopped

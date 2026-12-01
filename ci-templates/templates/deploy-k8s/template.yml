@@ -1,0 +1,88 @@
+# Kubernetes deploy with `kubectl rollout` + real rollback semantics.
+#   include:
+#     - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/deploy-k8s@1.0.0
+#       inputs:
+#         namespace: demo
+#         deployment: demo-api
+#         overlay: prod
+#
+# Deliberately not Helm-only: it renders with kustomize, applies with
+# `kubectl apply` and verifies with `rollout status`, which works for both.
+spec:
+  inputs:
+    stage:
+      default: deploy
+    environment:
+      default: production
+    namespace:
+      description: "Target namespace"
+    deployment:
+      description: "Deployment/StatefulSet name to verify"
+    kind:
+      default: deployment
+    manifest_path:
+      default: "apps/overlays"
+    overlay:
+      default: prod
+    kube_context:
+      default: ""
+      description: "kubeconfig context, when the runner has several clusters"
+    rollout_timeout:
+      default: "300s"
+    job_name:
+      default: deploy-k8s
+    when_stage:
+      default: manual
+
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image:
+    name: alpine/k8s:1.30.4
+    entry:
+      - ""
+  environment:
+    name: $[[ inputs.environment ]]
+  variables:
+    KUBECONFIG: "$CI_PROJECT_DIR/.kube/config"
+    CONTEXT_ARGS: ""
+  before_script:
+    - mkdir -p "$(dirname "$KUBECONFIG")"
+    - printf '%s' "$KUBE_CONFIG" | base64 -d > "$KUBECONFIG"
+    - chmod 600 "$KUBECONFIG"
+    - |
+      if [ -n "$[[ inputs.kube_context ]]" ]; then export CONTEXT_ARGS="--context $[[ inputs.kube_context ]]"; fi
+    - kubectl $CONTEXT_ARGS version --client
+    - kubectl $CONTEXT_ARGS -n "$[[ inputs.namespace ]]" get ns >/dev/null
+  script:
+    - |
+      set -euo pipefail
+      echo "rendering $[[ inputs.manifest_path ]]/$[[ inputs.overlay ]]"
+      kustomize build "$[[ inputs.manifest_path ]]/$[[ inputs.overlay ]]" > rendered.yaml
+      echo "--- diff ---"
+      kubectl $CONTEXT_ARGS diff -f rendered.yaml || true
+      echo "--- apply ---"
+      kubectl $CONTEXT_ARGS apply -f rendered.yaml
+    - |
+      set -euo pipefail
+      kubectl $CONTEXT_ARGS -n "$[[ inputs.namespace ]]" rollout status \
+        "$[[ inputs.kind ]]/$[[ inputs.deployment ]]" --timeout="$[[ inputs.rollout_timeout ]]"
+    - |
+      # Post-deploy sanity: no restarts since the rollout, pods Ready.
+      kubectl $CONTEXT_ARGS -n "$[[ inputs.namespace ]]" get pods -l "app.kubernetes.io/name=$[[ inputs.deployment ]]" \
+        -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,RESTARTS:.status.containerStatuses[*].restartCount
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: $[[ inputs.when_stage ]]
+    - when: never
+  resource_group: "$[[ inputs.environment ]]"
+  artifacts:
+    when: on_failure
+    expire_in: 1 week
+    paths:
+      - rendered.yaml

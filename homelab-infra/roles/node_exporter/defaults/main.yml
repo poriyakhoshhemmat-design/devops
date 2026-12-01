@@ -1,0 +1,12 @@
+---
+# Pinned version and its published checksum. The checksum is not decoration:
+# the role fails on a mismatch, which is how you notice a tampered or truncated
+# download on a host you are about to trust.
+node_exporter_version: "1.8.1"
+node_exporter_sha256: "fbadb376afa7c883f87f70795700a8a200f7fd45412532cc1938a24d41078011"
+node_exporter_port: 9100
+node_exporter_textfile_dir: /var/lib/node_exporter/textfile
+# Only these sources may scrape the exporter through ufw.
+ufw_prometheus_sources:
+  - 10.10.10.0/24
+  - 127.0.0.1

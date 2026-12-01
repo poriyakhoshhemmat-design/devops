@@ -1,0 +1,77 @@
+groups:
+  - name: host
+    interval: 30s
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} ({{ $labels.job }}) is down"
+          description: "Scrape target unreachable for 2 minutes. Check the service, its network path and the exporter logs."
+          runbook_url: "docs/runbook.md#instancedown"
+
+      - alert: HighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU > 85% on {{ $labels.instance }}"
+          description: "Sustained CPU saturation for 15 minutes. Identify the top process before it degrades latency."
+          runbook_url: "docs/runbook.md#highcpuusage"
+
+      - alert: HighMemoryUsage
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory > 90% on {{ $labels.instance }}"
+          description: "Available memory below 10%. Check for leaks, OOM-killer history (dmesg) and container limits."
+
+      - alert: FilesystemAlmostFull
+        expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.lxcfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.lxcfs"}) * 100 < 10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Filesystem {{ $labels.mountpoint }} < 10% free on {{ $labels.instance }}"
+          description: "Free space below 10% for 15 minutes. Check log rotation, image/volume growth and deleted-but-open files."
+
+      - alert: DiskWillFillIn24Hours
+        expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.lxcfs"}[6h], 24 * 3600) < 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} projected to fill within 24h"
+          description: "Linear extrapolation over 6h crosses zero. Investigate growth rate now rather than at 3am."
+
+      - alert: ClockSkew
+        expr: abs(node_timex_offset_seconds) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Clock offset {{ $value }}s on {{ $labels.instance }}"
+          description: "NTP drift above 50ms. TLS, Kerberos and log correlation all suffer from this."
+
+      - alert: SystemdUnitFailed
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Failed systemd unit {{ $labels.name }} on {{ $labels.instance }}"
+          description: "`systemctl status {{ $labels.name }}` and `journalctl -u {{ $labels.name }} -n 100`."
+
+      - alert: NodeRebootRequired
+        expr: node_reboot_required == 1
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.instance }} needs a reboot"
+          description: "Kernel or libc update pending. Schedule it inside a maintenance window."

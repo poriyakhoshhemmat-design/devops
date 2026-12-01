@@ -1,0 +1,5 @@
+---
+# Swarm groups: first entry is the initialising manager.
+swarm_managers: [swarm1, swarm2]
+swarm_worker_label: "role=general"
+swarm_overlay_mtu: 1450

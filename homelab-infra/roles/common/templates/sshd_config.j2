@@ -1,0 +1,37 @@
+# Managed by Ansible - do not edit on the host.
+# Key-based auth only, no root login, no forwarding for normal users.
+
+Port {{ ssh_port | default(22) }}
+Protocol 2
+AddressFamily inet
+
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+PermitRootLogin {{ sshd_permit_root_login }}
+PubkeyAuthentication yes
+PasswordAuthentication {{ sshd_password_auth }}
+PermitEmptyPasswords no
+ChallengeResponseAuthentication no
+KbdInteractiveAuthentication no
+UsePAM yes
+
+MaxAuthTries {{ sshd_max_auth_tries }}
+MaxSessions 10
+LoginGraceTime 30
+ClientAliveInterval {{ sshd_client_alive_interval }}
+ClientAliveCountMax 2
+
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding yes
+PermitTunnel no
+GatewayPorts no
+
+# Only the ops group may log in over SSH; adapt groups to your lab.
+AllowGroups sudo
+
+Banner none
+PrintLastLog yes
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server

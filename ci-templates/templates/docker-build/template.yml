@@ -1,0 +1,92 @@
+# Docker image build component: BuildKit cache, pinned digests, SBOM-ready.
+# Usage:
+#   include:
+#     - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/docker-build@1.0.0
+#       inputs:
+#         image_name: "$CI_REGISTRY_IMAGE/api"
+#         dockerfile: docker/Dockerfile
+spec:
+  inputs:
+    stage:
+      default: build
+    image_name:
+      description: "Target image without tag, e.g. $CI_REGISTRY_IMAGE/api"
+    dockerfile:
+      default: Dockerfile
+    context:
+      default: "."
+    target:
+      default: ""
+    platforms:
+      default: "linux/amd64"
+      description: "Comma separated; multi-arch needs a buildx capable runner"
+    build_args:
+      default: ""
+      description: "Newline or space separated KEY=VALUE pairs"
+    tag_latest:
+      type: boolean
+      default: false
+      description: "Also tag :latest - only enable on the default branch"
+    push:
+      type: boolean
+      default: true
+    job_name:
+      default: docker-build
+    rules_default_branch:
+      default: "main"
+
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: docker:27.1.1-cli
+  services:
+    - name: docker:27.1.1-dind
+      command: ["--tls=false", "--mtu=1400"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_BUILDKIT: "1"
+    BUILDKIT_PROGRESS: plain
+    IMAGE_SHA: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  cache:
+    - key: "buildkit-$CI_COMMIT_REF_SLUG"
+      paths:
+        - .buildx-cache/
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - |
+      if [ -n "$GITLAB_TOKEN" ]; then
+        echo "$GITLAB_TOKEN" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_DEPENDENCY_PROXY_SERVER" || true
+      fi
+  script:
+    - |
+      set -euo pipefail
+      BUILDX_ARGS="--build-arg BUILDKIT_INLINE_CACHE=1 --cache-from type=local,src=.buildx-cache --cache-to type=local,dest=.buildx-cache,mode=max"
+      for arg in $[[ inputs.build_args ]]; do BUILDX_ARGS="$BUILDX_ARGS --build-arg $arg"; done
+      TARGET_ARGS=""
+      if [ -n "$[[ inputs.target ]]" ]; then TARGET_ARGS="--target $[[ inputs.target ]]"; fi
+      TAG_ARGS="-t $IMAGE_SHA"
+      if [ "$[[ inputs.tag_latest ]]" = "true" ] && [ "$CI_COMMIT_BRANCH" = "$[[ inputs.rules_default_branch ]]" ]; then
+        TAG_ARGS="$TAG_ARGS -t $[[ inputs.image_name ]]:latest"
+      fi
+      docker buildx create --use --driver docker-container >/dev/null
+      docker buildx build \
+        --file "$[[ inputs.dockerfile ]]" \
+        --platform "$[[ inputs.platforms ]]" \
+        $TARGET_ARGS $TAG_ARGS $BUILDX_ARGS \
+        --provenance=true --sbom=true \
+        $([[ "$[[ inputs.push ]]" == "true" ]] && echo --push || echo --load) \
+        "$[[ inputs.context ]]"
+  after_script:
+    - docker logout "$CI_REGISTRY" || true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $[[ inputs.rules_default_branch ]]
+    - if: $CI_COMMIT_TAG
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - build.log
+    reports:
+      dotenv: build.env

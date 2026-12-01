@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# platform/ is applied before any workload overlay.
+resources:
+  - namespaces.yaml
+  - rbac/team-rbac.yaml
+  - limits/team-quota.yaml

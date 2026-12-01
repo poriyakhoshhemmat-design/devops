@@ -1,0 +1,15 @@
+---
+- name: Kubernetes node prerequisites (no cluster bootstrap here)
+  hosts: kubernetes
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Apply the k8s prerequisite task file
+      ansible.builtin.include_tasks: ../roles/common/tasks/k8s-prereqs.yml
+
+    - name: Report readiness for kubeadm
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} ready: swap off, overlay+br_netfilter loaded,
+          containerd with SystemdCgroup, kubelet pinned.
+          Bootstrap with k8s-platform/bootstrap/01-init-control-plane.sh on cp1.

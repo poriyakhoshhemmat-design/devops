@@ -1,0 +1,103 @@
+# Rolling deploy to Docker Swarm with automatic rollback on failed convergence.
+#   include:
+#     - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/deploy-swarm@1.0.0
+#       inputs:
+#         stack_name: api
+#         compose_file: deploy/stack.yml
+#         swarm_manager: ssh://deploy@swarm-mgr.example.com
+#
+# Requires on the runner: docker CLI, SSH key in $SWARM_SSH_KEY (file type
+# variable), known_hosts entry for the manager.
+spec:
+  inputs:
+    stage:
+      default: deploy
+    environment:
+      default: production
+    stack_name:
+      description: "Swarm stack name"
+    compose_file:
+      default: deploy/stack.yml
+    swarm_manager:
+      default: ""
+      description: "DOCKER_HOST for the manager, e.g. ssh://deploy@mgr1"
+    deploy_timeout:
+      default: "300"
+    healthcheck_url:
+      default: ""
+    job_name:
+      default: deploy
+    when_stage:
+      default: manual
+      description: "manual for production, on_success for staging"
+
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: docker:27.1.1-cli
+  environment:
+    name: $[[ inputs.environment ]]
+    deployment_tier: production
+  variables:
+    DOCKER_HOST: "$[[ inputs.swarm_manager ]]"
+    IMAGE_REF: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  before_script:
+    - apk add --no-cache curl openssh-client
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - |
+      if [ -n "${SWARM_SSH_KEY:-}" ]; then
+        printf '%s\n' "$SWARM_SSH_KEY" > ~/.ssh/id_ed25519
+        chmod 600 ~/.ssh/id_ed25519
+      fi
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - |
+      set -euo pipefail
+      DEPLOY_ID="$CI_PROJECT_PATH_SLUG-$CI_PIPELINE_IID"
+      export STACK_IMAGE_TAG="$CI_COMMIT_SHORT_SHA"
+      echo "deploying $[[ inputs.stack_name ]] with tag $STACK_IMAGE_TAG"
+      docker stack deploy \
+        --with-registry-auth \
+        --prune \
+        --detach=true \
+        -c "$[[ inputs.compose_file ]]" \
+        "$[[ inputs.stack_name ]]"
+      # wait for convergence - docker stack deploy is fire-and-forget
+      deadline=$(( $(date +%s) + $[[ inputs.deploy_timeout ]] ))
+      while [ "$(date +%s)" -lt "$deadline" ]; do
+        pending=$(docker stack services "$[[ inputs.stack_name ]]" \
+          --format '{{.Name}} {{.Replicas}}' | awk '{split($2,a,"/"); if (a[1] != a[2]) print $1}')
+        if [ -z "$pending" ]; then
+          echo "stack converged"
+          break
+        fi
+        echo "pending: $pending"
+        sleep 10
+      done
+      if [ -n "${pending:-}" ]; then
+        echo "stack did not converge within $[[ inputs.deploy_timeout ]]s - rolling back"
+        docker service ls --filter "label=com.docker.stack.namespace=$[[ inputs.stack_name ]]" --format '{{.Name}}' \
+          | while read -r svc; do docker service rollback "$svc" || true; done
+        exit 1
+      fi
+    - |
+      if [ -n "$[[ inputs.healthcheck_url ]]" ]; then
+        for i in $(seq 1 20); do
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$[[ inputs.healthcheck_url ]]")
+          echo "attempt $i: HTTP $code"
+          [ "$code" = "200" ] && exit 0
+          sleep 5
+        done
+        echo "healthcheck failed - rolling back"
+        docker service ls --filter "label=com.docker.stack.namespace=$[[ inputs.stack_name ]]" --format '{{.Name}}' \
+          | while read -r svc; do docker service rollback "$svc" || true; done
+        exit 1
+      fi
+  environment_url:
+    value: "$[[ inputs.healthcheck_url ]]"
+    expand: false
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: $[[ inputs.when_stage ]]
+    - when: never
+  resource_group: "$[[ inputs.environment ]]"

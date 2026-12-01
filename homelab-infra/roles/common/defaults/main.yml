@@ -1,0 +1,4 @@
+---
+# Allowed ranges vary per host; these are sane lab defaults.
+ufw_extra_tcp: []
+ssh_port: 22

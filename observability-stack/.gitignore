@@ -1,0 +1,6 @@
+# Rendered secrets / local state - never commit
+.env
+alertmanager/alertmanager.yml
+backups/
+data/
+*.local.yml

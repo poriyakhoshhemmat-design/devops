@@ -1,0 +1,67 @@
+groups:
+  - name: database
+    interval: 30s
+    rules:
+      - alert: PostgresReplicationLag
+        expr: pg_stat_replication_pg_wal_lsn_diff > 64 * 1024 * 1024
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres replica {{ $labels.application_name }} is {{ $value | humanize1024 }}B behind"
+          description: "Replication lag above 64MiB. Check network throughput, WAL volume and replica I/O."
+          runbook_url: "docs/runbook.md#postgresreplicationlag"
+
+      - alert: PostgresReplicaNotStreaming
+        expr: absent(pg_stat_replication_pg_wal_lsn_diff)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No streaming replica visible on {{ $labels.instance }}"
+          description: "Primary sees no standbys. Failover capacity is degraded - check pg_stat_replication and the replica logs."
+
+      - alert: PostgresConnectionSaturation
+        expr: (sum by (instance) (pg_stat_activity_count) / max by (instance) (pg_settings_max_connections)) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres connections at {{ $value | humanizePercentage }} of max_connections"
+          description: "Either pool connections with PgBouncer or raise max_connections. Watch for idle-in-transaction."
+
+      - alert: PostgresTooManyDeadlocks
+        expr: increase(pg_stat_database_deadlocks[15m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Deadlocks on {{ $labels.datname }}"
+          description: "Lock ordering problem in the application. Pull the detail from the Postgres log."
+
+      - alert: MySQLReplicationBroken
+        expr: mysql_slave_status_slave_io_running == 0 or mysql_slave_status_slave_sql_running == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MariaDB/MySQL replication threads stopped on {{ $labels.instance }}"
+          description: "SHOW SLAVE STATUS\\G on the replica; look at Last_IO_Error / Last_SQL_Error."
+
+      - alert: MySQLReplicationLag
+        expr: mysql_slave_status_seconds_behind_master > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MariaDB/MySQL replica {{ $labels.instance }} is {{ $value }}s behind"
+          description: "Lag above 60s. Check single-threaded apply on large transactions (`slave_parallel_workers`)."
+
+      - alert: GaleraFlowControl
+        expr: increase(mysql_global_status_wsrep_flow_control_paused_ns[5m]) > 1e9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Galera flow control paused {{ $labels.instance }} for >1s in 5m"
+          description: "Cluster is throttling writes. Investigate the slowest node and its disk latency."

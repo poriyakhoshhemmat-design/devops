@@ -1,0 +1,84 @@
+groups:
+  - name: mariadb-galera
+    interval: 30s
+    rules:
+      - alert: GaleraNodeNotSynced
+        expr: mysql_global_status_wsrep_local_state_comment{state="Synced"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} is not Synced"
+          description: "The member is joining, donating or desynced. Writes still work only if quorum remains - check wsrep_cluster_size."
+
+      - alert: GaleraSizeDegraded
+        expr: mysql_global_status_wsrep_cluster_size < 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Galera cluster size is {{ $value }} on {{ $labels.instance }}"
+          description: "With 2 of 3 nodes up the cluster still writes; with 1 it does not. Find the missing node before anything else."
+
+      - alert: GaleraNoQuorum
+        expr: mysql_global_status_wsrep_cluster_status{status="non-Primary"} == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} lost quorum (non-Primary)"
+          description: "No writes possible. Find the majority of nodes and bootstrap only as a last resort, using the most advanced node."
+
+      - alert: GaleraFlowControlHigh
+        expr: rate(mysql_global_status_wsrep_flow_control_paused_ns[5m]) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Galera flow control paused {{ $value | humanizePercentage }} of 5m on {{ $labels.instance }}"
+          description: "The cluster is throttling to let the slowest node catch up. Look at disk latency on the laggard."
+
+      - alert: GaleraRecvQueueHigh
+        expr: mysql_global_status_wsrep_local_recv_queue_avg > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Receive queue {{ $value }} on {{ $labels.instance }}"
+          description: "This node is applying slower than the cluster produces. Usually I/O or single-threaded apply."
+
+      - alert: GaleraCertificationFailures
+        expr: rate(mysql_global_status_wsrep_local_cert_failures[5m]) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Certification failures {{ $value }}/s on {{ $labels.instance }}"
+          description: "Write-write conflicts across nodes. The application needs retries and shorter transactions."
+
+      - alert: MariaDBReplicationBroken
+        expr: mysql_slave_status_slave_io_running == 0 or mysql_slave_status_slave_sql_running == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Async replica threads stopped on {{ $labels.instance }}"
+          description: "For async replicas attached to the Galera cluster - check Last_IO_Error / Last_SQL_Error."
+
+      - alert: MariaDBTooManyConnections
+        expr: mysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of max_connections on {{ $labels.instance }}"
+          description: "Front with MaxScale/ProxySQL and fix idle connections. Galera has no spare connections to give."
+
+      - alert: MariaDBSlowQueries
+        expr: rate(mysql_global_status_slow_queries[5m]) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow queries {{ $value }}/s on {{ $labels.instance }}"
+          description: "Check slow_query_log and long_query_time; a missing index in Galera costs the whole cluster."

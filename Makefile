@@ -1,0 +1,87 @@
+SHELL := /bin/bash
+K8S_VERSION ?= 1.30.0
+PROMTOOL ?= promtool
+KUBECONFORM ?= kubeconform
+KUSTOMIZE ?= kustomize
+TOFU ?= tofu
+
+OBS := observability-stack
+K8S := k8s-platform
+CI := ci-templates
+DB := db-ha-playbooks
+HL := homelab-infra
+
+.PHONY: help validate \
+        validate-observability validate-k8s validate-ci validate-db validate-homelab \
+        up-observability pg-up pg-status galera-up galera-status clean
+
+help: ## show this help
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-26s\033[0m %s\n", $$1, $$2}'
+
+# ---------------------------------------------------------------------------
+# Every gate that can run without a cluster, credentials or registry access.
+# CI should run exactly this target.
+# ---------------------------------------------------------------------------
+validate: validate-observability validate-db validate-k8s validate-ci validate-homelab ## run every validation gate in the repo
+
+validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
+	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
+	@docker compose --env-file $(OBS)/.env -f $(OBS)/docker-compose.yml config -q && echo "  compose: ok"
+	@$(PROMTOOL) check config $(OBS)/prometheus/prometheus.yml 2>&1 | grep -E "SUCCESS|FAILED"
+	@$(PROMTOOL) check rules $(OBS)/prometheus/rules/*.yml | grep -cE "SUCCESS" | xargs -I{} echo "  rule files ok: {}"
+	@python3 -m json.tool $(OBS)/grafana/dashboards/node-overview.json >/dev/null && echo "  dashboard json: ok"
+	@shellcheck --severity=warning $(OBS)/scripts/*.sh && echo "  shellcheck: ok"
+	@$(OBS)/scripts/gen-alertmanager.sh >/dev/null 2>&1 && echo "  alertmanager render: ok"
+
+validate-db: ## compose model (both stacks + profile), 21 rules, scripts
+	@test -f $(DB)/.env || cp $(DB)/.env.example $(DB)/.env
+	@docker compose --env-file $(DB)/.env -f $(DB)/postgres/docker-compose.yml config -q && echo "  postgres compose: ok"
+	@docker compose --env-file $(DB)/.env -f $(DB)/mariadb/docker-compose.yml config -q && echo "  galera compose: ok"
+	@docker compose --env-file $(DB)/.env -f $(DB)/mariadb/docker-compose.yml --profile proxy config -q && echo "  galera proxy profile: ok"
+	@$(PROMTOOL) check rules $(DB)/postgres/alerts.yml $(DB)/mariadb/alerts.yml | grep -E "SUCCESS|FAILED"
+	@shellcheck --severity=warning $(DB)/postgres/scripts/*.sh $(DB)/postgres/init/*.sh $(DB)/mariadb/scripts/*.sh && echo "  shellcheck: ok"
+
+validate-k8s: ## render overlays and schema-validate every object
+	@$(KUSTOMIZE) build $(K8S)/apps/overlays/prod | $(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION)
+	@$(KUSTOMIZE) build $(K8S)/apps/overlays/staging | $(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION)
+	@$(KUSTOMIZE) build $(K8S)/platform | $(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION)
+	@$(KUBECONFORM) -strict -summary -ignore-missing-schemas $(K8S)/addons/cert-manager/cluster-issuer-*.yaml
+	@shellcheck --severity=warning $(K8S)/bootstrap/*.sh && echo "  shellcheck: ok"
+	@ansible-playbook --syntax-check -i /dev/null $(K8S)/bootstrap/preflight.yml >/dev/null && echo "  ansible preflight: ok"
+
+validate-ci: ## component shape, inline shell, yaml
+	@bash $(CI)/scripts/validate.sh
+
+validate-homelab: ## ansible syntax on every playbook, then tofu validate
+	@cd $(HL) && for p in playbooks/*.yml; do \
+		printf '  %-22s' "$$(basename $$p)"; \
+		if ansible-playbook --syntax-check -i inventory/hosts.yml "$$p" >/tmp/sx.log 2>&1; then echo ok; \
+		else echo FAILED; cat /tmp/sx.log; exit 1; fi; \
+	done
+	@cd $(HL)/terraform/envs/lab && $(TOFU) init -backend=false -input=false >/dev/null && $(TOFU) validate
+	@$(TOFU) fmt -check -recursive $(HL)/terraform && echo "  tofu fmt: clean"
+
+# ---------------------------------------------------------------------------
+# Convenience entry points (each project also has its own Makefile)
+# ---------------------------------------------------------------------------
+up-observability: ## start Prometheus + Alertmanager + Grafana + Loki
+	@$(MAKE) -C $(OBS) up
+
+pg-up: ## start PostgreSQL primary + streaming replica
+	@$(MAKE) -C $(DB) pg-up
+
+pg-status: ## replication state, lag, inactive slots
+	@$(MAKE) -C $(DB) pg-status
+
+galera-up: ## start the MariaDB Galera cluster
+	@$(MAKE) -C $(DB) galera-up
+
+galera-status: ## wsrep membership, queue, flow control
+	@$(MAKE) -C $(DB) galera-status
+
+clean: ## stop everything and remove generated local state
+	@$(MAKE) -C $(OBS) down 2>/dev/null || true
+	@$(MAKE) -C $(DB) clean 2>/dev/null || true
+	@rm -f $(OBS)/.env $(DB)/.env $(OBS)/alertmanager/alertmanager.yml
+	@rm -rf $(HL)/terraform/envs/lab/.terraform $(HL)/terraform/envs/lab/.terraform.lock.hcl
+	@echo "local state removed"

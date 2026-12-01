@@ -1,0 +1,29 @@
+groups:
+  - name: recording
+    interval: 30s
+    rules:
+      # ------------------------------------------------------------------
+      # USE method: resources are Utilisation / Saturation / Errors.
+      # Dashboards and alerts should query these series, not raw counters:
+      # one place to fix a formula, one place to change a metric name.
+      # ------------------------------------------------------------------
+      - record: instance:node_cpu_utilisation:rate5m
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+
+      - record: instance:node_memory_utilisation:ratio
+        expr: 1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+
+      - record: instance:node_filesystem_utilisation:ratio
+        expr: 1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.lxcfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.lxcfs"})
+
+      - record: instance:node_load1:rate5m
+        expr: avg_over_time(node_load1[5m])
+
+      - record: instance:node_network_receive_bytes:rate5m
+        expr: sum by (instance, device) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))
+
+      - record: instance:node_network_transmit_bytes:rate5m
+        expr: sum by (instance, device) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))
+
+      - record: job:probe_success:ratio5m
+        expr: avg by (job, module) (avg_over_time(probe_success[5m]))

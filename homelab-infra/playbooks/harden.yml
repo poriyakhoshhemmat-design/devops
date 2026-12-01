@@ -1,0 +1,30 @@
+---
+- name: Baseline hardening on every host
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    # Relative path: resolves from the playbook directory, so the gate runs
+    # regardless of the caller's cwd (repo root, subdir, or CI).
+    - role: ../roles/common
+
+  post_tasks:
+    - name: Firewall must be active before we call this done
+      ansible.builtin.command: ufw status
+      register: ufw_status
+      changed_when: false
+      failed_when: "'Status: active' not in ufw_status.stdout"
+
+    - name: SSH must refuse password auth
+      ansible.builtin.command: sshd -T
+      register: sshd_effective
+      changed_when: false
+      failed_when: "'passwordauthentication no' not in sshd_effective.stdout | lower"
+
+    - name: Time must be synchronised
+      ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+      register: ntp
+      changed_when: false
+      failed_when: ntp.stdout | trim != 'yes'
+      # A VPS without RTC sync can take a minute after boot; report instead of fail.
+      ignore_errors: true

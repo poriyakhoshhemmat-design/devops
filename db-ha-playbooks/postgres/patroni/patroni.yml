@@ -1,0 +1,99 @@
+# Patroni: automatic failover on top of the same streaming replication.
+# Patroni owns PostgreSQL's lifecycle; run it instead of the bitnami primary
+# container when you want hands-off failover with a leader lock in etcd.
+#
+#   patronictl -c /etc/patroni/patroni.yml list
+#   patronictl -c /etc/patroni/patroni.yml switchover --master pg1 --candidate pg2
+#
+# Fill in the etcd hosts and the real credentials from your secret store.
+scope: pg-ha
+namespace: /service/
+name: pg1
+
+restapi:
+  listen: 0.0.0.0:8008
+  connect_address: 10.20.0.11:8008
+
+etcd3:
+  hosts:
+    - 10.20.0.31:2379
+    - 10.20.0.32:2379
+    - 10.20.0.33:2379
+  # TLS: uncomment and point at the etcd client certs.
+  # cacert: /etc/etcd/ca.crt
+  # cert: /etc/etcd/client.crt
+  # key: /etc/etcd/client.key
+
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576        # 1MiB: never promote a badly lagged node
+    synchronous_mode: true
+    synchronous_mode_strict: false          # one sync replica; degrade instead of blocking writes
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        hot_standby_feedback: "on"
+        max_wal_senders: 10
+        max_replication_slots: 10
+        wal_keep_size: 1GB
+        wal_log_hints: "on"                 # required by pg_rewind
+        synchronous_commit: "on"
+        max_connections: 200
+        shared_buffers: 1GB
+        effective_cache_size: 3GB
+        work_mem: 16MB
+        maintenance_work_mem: 256MB
+        log_min_duration_statement: 500
+        log_checkpoints: "on"
+        log_lock_waits: "on"
+        archive_mode: "on"
+        archive_command: "pgbackrest --stanza=main archive-push %p"
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+    - locale: en_US.UTF-8
+  pg_hba:
+    - local all all trust
+    - host all all 10.20.0.0/24 scram-sha-256
+    - host replication replicator 10.20.0.0/24 scram-sha-256
+  users:
+    admin:
+      password: admin-pass-change-me
+      options:
+        - createrole
+        - createdb
+  post_bootstrap: /usr/local/bin/bootstrap-monitoring.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  connect_address: 10.20.0.11:5432
+  data_dir: /var/lib/postgresql/data
+  bin_dir: /usr/lib/postgresql/16/bin
+  pgpass: /tmp/pgpass0
+  authentication:
+    replication:
+      username: replicator
+      password: repl-pass-change-me
+    superuser:
+      username: postgres
+      password: postgres-pass-change-me
+    rewind:
+      username: rewind_user
+      password: rewind-pass-change-me
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+
+tags:
+  nofailover: false
+  noloadbalance: false
+  clonefrom: false
+  nosync: false
+
+watchdog:
+  mode: off        # set to `required` only with a real watchdog device

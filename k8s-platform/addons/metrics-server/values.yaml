@@ -1,0 +1,24 @@
+# metrics-server chart values - enables HPA and `kubectl top`.
+# helm upgrade --install metrics-server metrics-server/metrics-server -n kube-system \
+#   -f addons/metrics-server/values.yaml
+#
+# --kubelet-insecure-tls is only needed when the kubelet serving certificate is
+# self-signed (kubeadm default without serverTLSBootstrap approval). Managed
+# clusters already have a trusted kubelet cert: leave the flag out there.
+replicas: 2
+
+args:
+  - --kubelet-insecure-tls
+  - --kubelet-preferred-address-types=InternalIP,Hostname
+  - --metric-resolution=15s
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

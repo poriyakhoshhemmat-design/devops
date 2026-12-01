@@ -1,0 +1,49 @@
+groups:
+  - name: probes
+    interval: 30s
+    rules:
+      - alert: BlackboxProbeFailed
+        expr: probe_success == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Probe failed: {{ $labels.instance }} ({{ $labels.module }})"
+          description: "Endpoint unreachable or returned an unexpected status for 3 minutes."
+          runbook_url: "docs/runbook.md#blackboxprobefailed"
+
+      - alert: BlackboxSlowProbe
+        expr: avg_over_time(probe_duration_seconds[5m]) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow probe ({{ $value }}s) for {{ $labels.instance }}"
+          description: "Probe latency above 2s averaged over 5 minutes."
+
+      - alert: ServerSideErrors
+        expr: probe_http_status_code >= 500
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HTTP {{ $value }} from {{ $labels.instance }}"
+          description: "Server is returning 5xx. Check the application logs and upstream dependencies."
+
+      - alert: TLSCertificateExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS cert for {{ $labels.instance }} expires in {{ $value }} days"
+          description: "Renew now. With certbot or cert-manager this usually means the renewal hook is broken."
+
+      - alert: TLSCertificateExpired
+        expr: probe_ssl_earliest_cert_expiry - time() < 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "TLS certificate expired on {{ $labels.instance }}"
+          description: "Handshake failures are expected until the certificate is replaced."

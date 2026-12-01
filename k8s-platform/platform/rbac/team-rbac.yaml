@@ -1,0 +1,67 @@
+# Team access model: namespaced write access, cluster-wide read.
+# Bind the group to real people in the IdP - groups beat per-user bindings.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: developer
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["", "apps", "batch", "autoscaling", "policy", "networking.k8s.io"]
+    resources: ["pods", "pods/log", "pods/exec", "deployments", "replicasets", "statefulsets", "jobs", "cronjobs", "services", "configmaps", "horizontalpodautoscalers", "poddisruptionbudgets", "ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  # Secrets: read names only, never contents. Rotate via the platform team.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+    resourceNames: ["demo-api-db"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: developers
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: platform
+subjects:
+  - kind: Group
+    name: oidc:team-platform-dev
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: developer
+  apiGroup: rbac.authorization.k8s.io
+---
+# Cluster-wide read-only, for on-call engineers.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-viewer
+  labels:
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["", "apps", "batch", "autoscaling", "policy", "networking.k8s.io", "storage.k8s.io", "cert-manager.io"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oncall-cluster-viewer
+  labels:
+    app.kubernetes.io/part-of: platform
+subjects:
+  - kind: Group
+    name: oidc:team-oncall
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: cluster-viewer
+  apiGroup: rbac.authorization.k8s.io

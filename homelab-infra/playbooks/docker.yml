@@ -1,0 +1,33 @@
+---
+- name: Docker engine on every container host
+  hosts: docker_hosts
+  gather_facts: true
+  become: true
+  roles:
+    - role: ../roles/common
+    - role: ../roles/docker
+    - role: ../roles/node_exporter
+
+  post_tasks:
+    - name: Docker must answer and use the expected log driver
+      ansible.builtin.command: docker info --format "{% raw %}{{ .LoggingDriver }}{% endraw %}"
+      register: log_driver
+      changed_when: false
+      failed_when: log_driver.stdout | trim != docker_log_driver
+
+    - name: Compose plugin present
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+    - name: No containers running privileged by accident
+      ansible.builtin.shell: >
+        docker ps --quiet | xargs -r docker inspect
+        --format '{% raw %}{{ .Name }} {{ .HostConfig.Privileged }}{% endraw %}' | grep ' true$' || true
+      register: privileged
+      changed_when: false
+      failed_when: false
+
+    - name: Report privileged containers
+      ansible.builtin.debug:
+        msg: "{{ privileged.stdout_lines }}"
+      when: privileged.stdout_lines | length > 0

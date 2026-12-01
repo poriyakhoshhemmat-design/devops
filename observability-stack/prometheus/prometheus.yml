@@ -1,0 +1,59 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+  external_labels:
+    cluster: lab
+    monitor: prometheus-1
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  # Linux hosts. Add entries to targets/hosts.yml - no restart needed,
+  # Prometheus picks file_sd changes up on the next reload cycle.
+  - job_name: node
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/hosts.yml"]
+        refresh_interval: 30s
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  # Blackbox probes: ICMP/TCP/HTTP endpoints. Targets carry a `module` label.
+  - job_name: blackbox
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/probes.yml"]
+        refresh_interval: 60s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [module]
+        target_label: __param_module
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Postgres exporter (docker compose --profile db up -d)
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]

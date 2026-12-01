@@ -1,0 +1,58 @@
+# Language-agnostic test stage with dependency caching.
+#   include:
+#     - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/node-test@1.0.0
+#       inputs:
+#         node_image: node:22-alpine
+spec:
+  inputs:
+    stage:
+      default: test
+    node_image:
+      default: node:22.6-alpine
+    install_command:
+      default: "npm ci --no-audit --no-fund"
+    test_command:
+      default: "npm run test -- --reporter=dot"
+    lint_command:
+      default: "npm run lint"
+    coverage_path:
+      default: "coverage/lcov.info"
+    job_name:
+      default: test
+
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.node_image ]]
+  variables:
+    NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+    CI: "true"
+  cache:
+    - key:
+        files:
+          - package-lock.json
+      paths:
+        - .npm/
+        - node_modules/
+  script:
+    - $[[ inputs.install_command ]]
+    - |
+      if [ -n "$[[ inputs.lint_command ]]" ]; then $[[ inputs.lint_command ]]; fi
+    - $[[ inputs.test_command ]]
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - coverage/
+      - junit.xml
+    reports:
+      junit: junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+  interruptible: true
+  timeout: 20m

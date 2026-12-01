@@ -1,0 +1,83 @@
+# Security gates that fail the pipeline on findings, not just report them.
+#   include:
+#     - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/security-scan@1.0.0
+#       inputs:
+#         image_ref: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+spec:
+  inputs:
+    stage:
+      default: security
+    image_ref:
+      default: ""
+      description: "Image to scan; leave empty to skip the image job"
+    severity_threshold:
+      default: "HIGH,CRITICAL"
+      description: "Trivy severities that fail the job"
+    scan_filesystem:
+      type: boolean
+      default: true
+    job_prefix:
+      default: ""
+
+---
+"$[[ inputs.job_prefix ]]trivy-fs":
+  stage: $[[ inputs.stage ]]
+  image:
+    name: aquasec/trivy:0.54.1
+    entry:
+      - ""
+  variables:
+    TRIVY_NO_PROGRESS: "true"
+    TRIVY_CACHE_DIR: .trivycache/
+    TRIVY_SKIP_DB_UPDATE: "false"
+  cache:
+    - key: trivy-db
+      paths:
+        - .trivycache/
+  script:
+    - trivy fs --scanners vuln,secret,misconfig --severity "$[[ inputs.severity_threshold ]]" --exit-code 1 --format table --ignore-unfixed .
+  allow_failure: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - trivy-*.txt
+
+"$[[ inputs.job_prefix ]]trivy-image":
+  stage: $[[ inputs.stage ]]
+  image:
+    name: aquasec/trivy:0.54.1
+    entry:
+      - ""
+  variables:
+    TRIVY_NO_PROGRESS: "true"
+    TRIVY_CACHE_DIR: .trivycache/
+  cache:
+    - key: trivy-db
+      paths:
+        - .trivycache/
+  script:
+    - |
+      trivy image \
+        --username "$CI_REGISTRY_USER" \
+        --password "$CI_REGISTRY_PASSWORD" \
+        --scanners vuln,secret \
+        --severity "$[[ inputs.severity_threshold ]]" \
+        --exit-code 1 \
+        --format table \
+        "$[[ inputs.image_ref ]]" | tee trivy-image.txt
+  rules:
+    - if: '$[[ inputs.image_ref ]] != ""'
+      when: on_success
+    - when: never
+  needs:
+    - job: "$[[ inputs.job_prefix ]]docker-build"
+      optional: true
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - trivy-image.txt

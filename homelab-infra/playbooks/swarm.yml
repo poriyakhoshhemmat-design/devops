@@ -1,0 +1,30 @@
+---
+- name: Swarm cluster
+  hosts: swarm
+  gather_facts: true
+  become: true
+  roles:
+    - role: ../roles/docker
+      when: install_docker | default(true) | bool
+    - role: ../roles/swarm
+      when: docker_swarm_enabled | default(true) | bool
+
+  post_tasks:
+    - name: Cluster must report at least one leader
+      ansible.builtin.command: docker node ls --format "{% raw %}{{ .ManagerStatus }}{% endraw %}"
+      delegate_to: "{{ groups['swarm_managers'][0] }}"
+      run_once: true
+      register: manager_status
+      changed_when: false
+      failed_when: "'Leader' not in manager_status.stdout"
+
+    - name: Overlay networks present
+      ansible.builtin.command: docker network ls --filter driver=overlay --format "{% raw %}{{ .Name }}{% endraw %}"
+      delegate_to: "{{ groups['swarm_managers'][0] }}"
+      run_once: true
+      changed_when: false
+      register: overlay_nets
+
+    - name: Show overlay networks
+      ansible.builtin.debug:
+        var: overlay_nets.stdout_lines

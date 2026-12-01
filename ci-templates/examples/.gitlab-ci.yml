@@ -1,0 +1,62 @@
+# Full pipeline using every component in this repo.
+# Copy into a project as .gitlab-ci.yml and adjust inputs.
+#
+# Runner requirement: a Docker executor with privileged = true for dind.
+include:
+  - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/node-test@1.0.0
+    inputs:
+      node_image: node:22.6-alpine
+      coverage_path: coverage/lcov.info
+
+  - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/shellcheck@1.0.0
+    inputs:
+      paths: scripts
+
+  - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/docker-build@1.0.0
+    inputs:
+      image_name: "$CI_REGISTRY_IMAGE/api"
+      dockerfile: docker/Dockerfile
+      tag_latest: true
+
+  - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/security-scan@1.0.0
+    inputs:
+      image_ref: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+
+  - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/deploy-k8s@1.0.0
+    inputs:
+      stage: deploy-staging
+      environment: staging
+      namespace: demo-staging
+      deployment: demo-api
+      overlay: staging
+      when_stage: on_success
+
+  - component: $CI_SERVER_FQDN/poriyakhoshhemmat-design/ci-templates/deploy-k8s@1.0.0
+    inputs:
+      stage: deploy-prod
+      environment: production
+      namespace: demo
+      deployment: demo-api
+      overlay: prod
+      when_stage: manual
+      job_name: deploy-prod
+
+stages:
+  - lint
+  - test
+  - build
+  - security
+  - deploy-staging
+  - deploy-prod
+
+variables:
+  GIT_DEPTH: "20"
+  GIT_STRATEGY: fetch
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG

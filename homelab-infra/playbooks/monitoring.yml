@@ -1,0 +1,64 @@
+---
+# Monitoring host: node_exporter locally, plus the full stack from
+# observability-stack (Prometheus, Alertmanager, Grafana, Loki, exporters).
+- name: Observability host
+  hosts: observability
+  gather_facts: true
+  become: true
+  roles:
+    - role: ../roles/common
+    - role: ../roles/docker
+    - role: ../roles/node_exporter
+
+  vars:
+    observability_repo: "git@github.com:poriyakhoshhemmat-design/observability-stack.git"
+    observability_dir: /opt/observability-stack
+    observability_branch: main
+
+  tasks:
+    - name: Fetch the observability stack
+      ansible.builtin.git:
+        repo: "{{ observability_repo }}"
+        dest: "{{ observability_dir }}"
+        version: "{{ observability_branch }}"
+        force: true
+      become_user: "{{ docker_users[0] }}"
+
+    - name: Warn when .env is still the sample
+      ansible.builtin.stat:
+        path: "{{ observability_dir }}/.env"
+      register: obs_env
+      become_user: "{{ docker_users[0] }}"
+
+    - name: Create .env from the example on first run
+      ansible.builtin.copy:
+        src: "{{ observability_dir }}/.env.example"
+        dest: "{{ observability_dir }}/.env"
+        remote_src: true
+        owner: "{{ docker_users[0] }}"
+        mode: "0600"
+      when: not obs_env.stat.exists
+
+    - name: Start the stack
+      ansible.builtin.command:
+        cmd: docker compose up -d
+        chdir: "{{ observability_dir }}"
+      become_user: "{{ docker_users[0] }}"
+      register: obs_up
+      changed_when: "'Started' in obs_up.stderr or 'Created' in obs_up.stderr"
+
+    - name: Wait for Prometheus to answer
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:9090/-/ready"
+        status_code: 200
+      register: prom_ready
+      until: prom_ready.status == 200
+      retries: 30
+      delay: 5
+
+    - name: Point out what still needs a human
+      ansible.builtin.debug:
+        msg:
+          - "Set GF_ADMIN_PASSWORD and webhook URLs in {{ observability_dir }}/.env"
+          - "Then: make config && docker compose up -d --force-recreate"
+          - "Grafana: http://{{ ansible_default_ipv4.address }}:3000"

@@ -1,0 +1,63 @@
+# Galera configuration for the official mariadb:11.4 image.
+#
+# Shared by all three nodes. Per-node identity (node name / address) and the
+# bootstrap flag are passed as command arguments in docker-compose.yml, because
+# one file cannot describe three different nodes.
+#
+# Secrets live in galera-secrets.cnf (included at the bottom) so this file stays
+# safe to read in a PR. The included file is gitignored; an .example is shipped.
+[server]
+skip-name-resolve
+bind-address = 0.0.0.0
+
+[mysqld]
+# --- storage / performance
+innodb_buffer_pool_size = 512M
+innodb_log_file_size = 128M
+innodb_flush_log_at_trx_commit = 2      # Galera already does a group commit; 1 doubles fsync cost
+innodb_file_per_table = 1
+innodb_autoinc_lock_mode = 2            # required in multi-master
+innodb_flush_method = O_DIRECT
+innodb_io_capacity = 400
+innodb_io_capacity_max = 800
+innodb_rollback_on_timeout = 1
+
+# --- consistency
+wsrep_sync_wait = 1                     # read-your-writes on every SELECT (costs latency)
+binlog_format = ROW
+log_bin = /var/lib/mysql/mysql-bin
+log_slave_updates = ON
+sync_binlog = 0                         # Galera owns durability; binlog is for CDC/async replicas
+
+# --- Galera
+wsrep_on = ON
+wsrep_provider = /usr/lib/galera/libgalera_smm.so
+wsrep_provider_options = "gcache.size=256M;gcs.fc_limit=256;gcs.fc_factor=0.8;evs.suspect_timeout=PT10S;evs.inactive_timeout=PT15S;gmcast.listen_addr=tcp://0.0.0.0:4567"
+wsrep_cluster_name = galera
+wsrep_cluster_address = gcomm://mariadb-0,mariadb-1,mariadb-2
+wsrep_sst_method = mariabackup
+wsrep_retry_autocommit = 3
+wsrep_auto_increment_control = ON
+wsrep_causal_reads = OFF                # superseded by wsrep_sync_wait
+wsrep_max_ws_size = 1073741824          # 1GiB: larger transactions cannot be certified
+wsrep_max_ws_rows = 0
+wsrep_slave_threads = 4                 # parallel apply; raise with core count
+
+# --- logging / limits
+log_error = /var/lib/mysql/error.log
+slow_query_log = 1
+long_query_time = 1
+slow_query_log_file = /var/lib/mysql/slow.log
+log_queries_not_using_indexes = 0
+max_connections = 300
+wait_timeout = 600
+max_allowed_packet = 64M
+
+# --- TLS (uncomment once certificates are mounted)
+# ssl_cert = /etc/mysql/certs/server.crt
+# ssl_key = /etc/mysql/certs/server.key
+# ssl_ca = /etc/mysql/certs/ca.crt
+# require_secure_transport = ON
+
+# sst user password etc. - real file is gitignored
+!include /etc/mysql/conf.d/galera-secrets.cnf

@@ -1,0 +1,93 @@
+# MaxScale: read-write split in front of Galera.
+# Reads go to the node with the shortest wsrep queue (least loaded), writes to a
+# single master so the application never has to think about certification.
+#
+#   maxctrl list servers
+#   maxctrl list services
+#   maxctrl show monitor mariadb_mon
+[maxscale]
+threads=auto
+log_info=1
+
+[server1]
+type=server
+address=mariadb-0
+port=3306
+protocol=MariaDBBackend
+
+[server2]
+type=server
+address=mariadb-1
+port=3306
+protocol=MariaDBBackend
+
+[server3]
+type=server
+address=mariadb-2
+port=3306
+protocol=MariaDBBackend
+
+# Galera-aware monitor: detects cluster membership, promotes a new master when
+# the current one leaves, and keeps the read pool to nodes that can serve.
+[mariadb_mon]
+type=monitor
+module=galeramon
+servers=server1,server2,server3
+user=maxscale_monitor
+password=<from-secret-store>
+monitor_interval=2000ms
+disable_master_failback=false
+available_when_donor=false
+use_priority=true
+
+# Writes: single master, automatic failover, retry on deadlock (Galera will
+# certify-fail transactions that raced on another node - retrying is correct).
+[RW-Service]
+type=service
+router=readwritesplit
+servers=server1,server2,server3
+user=maxscale_routing
+password=<from-secret-store>
+master_failure_mode=fail_on_write_queries
+transaction_replay=true
+transaction_replay_max_size=10Mi
+transaction_replay_timeout=30s
+delayed_retry=on
+delayed_retry_timeout=30s
+max_slave_connections=100%
+slave_selection_criteria=LEAST_CURRENT_OPERATIONS
+causal_reads=on
+causal_reads_timeout=15s
+
+[RW-Listener]
+type=listener
+service=RW-Service
+protocol=MariaDBClient
+port=4006
+address=0.0.0.0
+
+# Reads: round-robin over healthy secondaries, for report queries.
+[RO-Service]
+type=service
+router=readconnroute
+servers=server1,server2,server3
+user=maxscale_routing
+password=<from-secret-store>
+router_options=slave
+
+[RO-Listener]
+type=listener
+service=RO-Service
+protocol=MariaDBClient
+port=4008
+address=0.0.0.0
+
+# REST API for maxctrl / Prometheus exporter.
+[REST-API]
+type=service
+router=mirror
+admin=admin
+passwd=<from-secret-store>
+[cli]
+type=service
+router=cli
