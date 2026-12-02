@@ -49,6 +49,10 @@ should be: the rejected option is the content.
 
 The checks are not a claim: `.gitlab-ci.yml` runs them on every push.
 
+Two more pages that say how this ages and how it is defended: [`docs/maintenance.md`](docs/maintenance.md)
+(the monthly/quarterly loop, and what "green" means) and [`SECURITY.md`](SECURITY.md) (what is
+in scope for a report, and which values in this repository look like secrets and are not).
+
 ## What's inside
 
 | Directory | What it is | Proof it holds |
