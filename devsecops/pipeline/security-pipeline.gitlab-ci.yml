@@ -1,0 +1,236 @@
+# Reference security pipeline for GitLab CI.
+#
+# Copy to .gitlab-ci.yml (or include it as a template) and set the variables listed at
+# the bottom. The design decisions are the deliverable; each is commented where it is
+# made.
+#
+# Order is deliberate and cheap-first: secret scan (seconds) → SCA (1-2 min) → SAST
+# (3-5 min) → build → image scan → sign → DAST. A pipeline that starts with a 20-minute
+# DAST run teaches people to click "retry" instead of reading failures.
+#
+# Commands are written as single-line or folded (`>-`) scalars on purpose: a
+# multi-line plain scalar breaks on the first `https://` or `key: value` inside it.
+
+stages:
+  - secrets
+  - sca
+  - sast
+  - build
+  - image
+  - supply-chain
+  - dast
+  - policy
+
+variables:
+  # Pin every scanner image: a floating tag is an unreviewed dependency in your
+  # security pipeline, of all places.
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.21.2
+  TRIVY_IMAGE: aquasec/trivy:0.54.1
+  SYFT_IMAGE: anchore/syft:v1.14.0
+  COSIGN_IMAGE: gcr.io/projectsigstore/cosign:v2.4.1
+  ZAP_IMAGE: ghcr.io/zaproxy/zap-stable:2.15.0
+  # Fail the build on findings: a gate that exits 0 is a linter.
+  SECURITY_EXIT_CODE: "1"
+
+# ---------------------------------------------------------------------------
+# 1. Secrets — seconds, and the only gate with "no exceptions"
+# ---------------------------------------------------------------------------
+secret-scan:
+  stage: secrets
+  image: $GITLEAKS_IMAGE
+  script:
+    # Full history: a secret removed in a later commit is still in every existing clone.
+    - gitleaks detect --source . --config devsecops/secrets/gitleaks.toml --redact --verbose
+  # Never allow_failure. A leaked credential is a live credential.
+  allow_failure: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------------------
+# 2. SCA — dependencies, gated on "a fix exists"
+# ---------------------------------------------------------------------------
+sca-trivy:
+  stage: sca
+  image: $TRIVY_IMAGE
+  script:
+    - >-
+      trivy fs --config devsecops/sast/trivy/config/trivy.yaml
+      --severity CRITICAL,HIGH --exit-code $SECURITY_EXIT_CODE
+      --format json --output trivy-fs.json .
+  # The report is an artefact even on failure: triage must not require a re-run.
+  artifacts:
+    when: always
+    paths:
+      - trivy-fs.json
+    expire_in: 30 days
+  rules:
+    # Only when a dependency manifest changed. A 3-minute SCA on a docs-only MR is how
+    # a gate gets disabled.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - "**/package-lock.json"
+        - "**/requirements*.txt"
+        - "**/go.sum"
+        - "**/pom.xml"
+        - "**/Gemfile.lock"
+        - "**/*.csproj"
+
+sca-snyk:
+  stage: sca
+  image: snyk/snyk:node-22
+  script:
+    - snyk auth "$SNYK_TOKEN"
+    # --fail-on=upgradable: gate only on CVEs the author can actually fix in this MR.
+    - snyk test --all-projects --severity-threshold=high --fail-on=upgradable
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - "**/package-lock.json"
+        - "**/requirements*.txt"
+        - "**/go.sum"
+        - "**/pom.xml"
+
+# ---------------------------------------------------------------------------
+# 3. SAST — our own code, gated on NEW issues
+# ---------------------------------------------------------------------------
+sast-sonar:
+  stage: sast
+  image: sonarsource/sonar-scanner-cli:11.1
+  script:
+    # Tests with coverage run BEFORE the scan: a gate that judges 0% coverage is noise.
+    - npm ci --no-audit --no-fund && npm run test:coverage || true
+    - >-
+      sonar-scanner
+      -Dproject.settings=devsecops/sast/sonarqube/config/sonar-project.properties
+      -Dsonar.qualitygate.wait=true
+  # The verdict is the server's; qualitygate.wait is what turns it into an exit code.
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# ---------------------------------------------------------------------------
+# 4. Build — then scan the thing you actually ship
+# ---------------------------------------------------------------------------
+build-image:
+  stage: build
+  image: docker:27.1.1-cli
+  services:
+    - docker:27.1.1-dind
+  script:
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+image-scan:
+  stage: image
+  image: $TRIVY_IMAGE
+  needs:
+    - build-image
+  script:
+    # Scan the image, not the build context: the runtime OS packages are what the
+    # lockfile cannot tell you about.
+    - >-
+      trivy image --severity CRITICAL,HIGH --exit-code $SECURITY_EXIT_CODE
+      --format json --output trivy-image.json
+      "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+  artifacts:
+    when: always
+    paths:
+      - trivy-image.json
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------------------
+# 5. Supply chain — inventory, sign, attest
+# ---------------------------------------------------------------------------
+sbom-and-sign:
+  stage: supply-chain
+  image: $COSIGN_IMAGE
+  needs:
+    - image-scan
+  services:
+    - docker:27.1.1-dind
+  script:
+    # SBOM first: it is the artefact that answers "were we affected" months later.
+    - >-
+      docker run --rm -v "$PWD:/work" $SYFT_IMAGE
+      "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" -o cyclonedx-json=/work/sbom.cdx.json
+    # Keyless signing: the identity is the CI job's OIDC token, not a long-lived key in
+    # a CI variable. Verify with the certificate identity, not a public key.
+    - cosign sign --yes "$CI_REGISTRY_IMAGE@${IMAGE_DIGEST}"
+    # Provenance: "this digest was built by this pipeline from this commit".
+    - cosign attest --yes --predicate sbom.cdx.json --type cyclonedx "$CI_REGISTRY_IMAGE@${IMAGE_DIGEST}"
+  artifacts:
+    # Always: if signing fails you still want the inventory, and the scan report is the
+    # only thing that explains why.
+    when: always
+    paths:
+      - sbom.cdx.json
+    expire_in: 1 year
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------------------
+# 6. DAST — against staging, never production, never unbooked
+# ---------------------------------------------------------------------------
+dast-zap-baseline:
+  stage: dast
+  image: $ZAP_IMAGE
+  script:
+    # The authorisation gate is inside the script: it refuses a target that is not in
+    # the scope file, and refuses active scanning when the scope forbids it.
+    - >-
+      devsecops/dast/owasp-zap/scripts/zap-scan.sh --mode baseline
+      --target "$STAGING_URL" --scope devsecops/dast/scope/staging.yaml
+  artifacts:
+    when: always
+    paths:
+      - devsecops/dast/reports/
+    expire_in: 90 days
+  rules:
+    # Baseline (passive) on the default branch: cheap, safe, catches header/TLS/cookie
+    # regressions. Full active scans are a scheduled job with a maintenance window.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+dast-zap-nightly:
+  stage: dast
+  image: $ZAP_IMAGE
+  script:
+    - >-
+      devsecops/dast/owasp-zap/scripts/zap-scan.sh --mode full
+      --target "$STAGING_URL" --scope devsecops/dast/scope/staging.yaml
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  # Active scanning writes data and triggers emails: it runs in the window the scope
+  # file declares, not whenever a merge request opens.
+  timeout: 2h
+
+# ---------------------------------------------------------------------------
+# 7. Policy — the last gate, proving admission would accept the image
+# ---------------------------------------------------------------------------
+policy-verify:
+  stage: policy
+  image: $COSIGN_IMAGE
+  needs:
+    - sbom-and-sign
+  script:
+    # The same check Kyverno runs at admission. Doing it in CI means the deploy fails
+    # with a clear message instead of the pod being rejected by a webhook at 03:00.
+    - >-
+      cosign verify "$CI_REGISTRY_IMAGE@${IMAGE_DIGEST}"
+      --certificate-identity-regexp "$CI_PROJECT_URL"
+      --certificate-oidc-issuer "https://gitlab.com"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------------------
+# Variables to set in the project (Settings -> CI/CD -> Variables, masked):
+#   SNYK_TOKEN               service-account token
+#   SONAR_TOKEN              analysis token
+#   SONAR_HOST_URL           https://sonar.example.com
+#   STAGING_URL              the target DAST is authorised to attack (must match the scope file)
+#   IMAGE_DIGEST             sha256:... produced by build-image
+# and a runner with a docker socket or dind.
+# ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 # Team access model: namespaced write access, cluster-wide read.
 # Bind the group to real people in the IdP - groups beat per-user bindings.
 #
-# This file was scanned by Trivy (see ../../sast/trivy/README.md) and three real
+# This file was scanned by Trivy (see ../../devsecops/sast/trivy/README.md) and three real
 # issues were fixed as a result:
 #   1. cluster-viewer had resources: ["*"] -> read access to every Secret in the
 #      cluster, and it would keep growing as new API groups appeared. Now explicit.

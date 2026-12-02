@@ -18,7 +18,23 @@ import sys
 # Resolve everything from this file's directory (sast/), so the checker behaves the
 # same run as `make validate`, from the repo root, or from a CI step with any cwd.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO = os.path.dirname(ROOT)
+
+
+def find_repo(start):
+    """Walk up to the directory that holds .git.
+
+    A hardcoded parent broke the moment this section moved (sast/ -> devsecops/sast/):
+    the checker then looked for devsecops/.gitignore and failed on a missing file.
+    """
+    cur = start
+    while cur != os.path.dirname(cur):
+        if os.path.isdir(os.path.join(cur, ".git")):
+            return cur
+        cur = os.path.dirname(cur)
+    return start
+
+
+REPO = find_repo(ROOT)
 
 failures = []
 notes = []

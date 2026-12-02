@@ -57,7 +57,7 @@ rule on its own schedule, so a dashboard and an alert never disagree.
 
 Cardinality is the failure mode: a label with a user id or a full URL path turns 12
 series into 200k, and Prometheus OOMs. Labels are for grouping, not identity — see
-`sast/`'s findings about the same trap in a different tool.
+`devsecops/sast/`'s findings about the same trap in a different tool.
 
 ## The pieces here
 

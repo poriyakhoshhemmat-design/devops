@@ -65,7 +65,7 @@ ESO installed it is a real, rotating secret. Without it, `kubectl apply` fails w
 
 | Control | Tool | Where |
 |---|---|---|
-| scan the image before deploy | Trivy in `sast/trivy` | CI, blocking |
+| scan the image before deploy | Trivy in `devsecops/sast/trivy` | CI, blocking |
 | sign the image | cosign (keyless) | CI, after build |
 | verify the signature at admission | Sigstore Policy Controller / Kyverno | cluster |
 | pin by digest, not tag | `image@sha256:...` | manifests (a tag is mutable) |

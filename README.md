@@ -45,8 +45,9 @@ runbook, then the config it describes.
 | [`proxmox/`](proxmox) | The virtualisation platform as a book: concepts (KVM vs LXC, pmxcfs, daemons), cluster/quorum/HA/fencing, network design (bonds, MTU, Ceph networks, corosync rings), guest design, access & hardening, operations, troubleshooting — plus [`storage/`](proxmox/storage) (Ceph vs ZFS vs NAS) and [`wireguard/`](proxmox/wireguard) (the site-to-site link), configs, audit script and 12 runbooks | `shellcheck`, 58 static config checks (`proxmox/scripts/check-configs.sh`), scripts run clean without a cluster |
 | [`object-storage/`](object-storage) — [`silo/`](object-storage/silo) | S3-compatible object storage, two sites, one namespace: object-storage concepts, erasure-set architecture and quorum maths, site topology and capacity, **site replication** vs per-bucket replication, ILM/heal/upgrades, KMS + bucket policies, application wiring, 3 runbooks. The section README compares it with MinIO/Ceph RGW/Garage/cloud S3 and states the conventions (one bucket per app, no public buckets, lifecycle from day one) | `shellcheck`, `bash -n`, JSON/YAML checks, `silo-bootstrap.sh --dry-run` |
 | [`nexus/`](nexus) | Artifact repository: proxy/hosted/group model, the exact repository inventory with group ordering as a security control, CI wiring (npm/pip/maven/docker), tasks/backup/restore, roles and content selectors, Groovy provisioning, 4 runbooks | `shellcheck`, `bash -n`, Groovy structural check (14 create calls, all guard-checked) |
-| [`sast/`](sast) | Static analysis, one directory per tool: [`snyk/`](sast/snyk) (SCA + Code + IaC, `monitor` for CVEs disclosed after the build), [`trivy/`](sast/trivy) (deps, secrets, misconfig, images, SBOM), [`sonarqube/`](sast/sonarqube) (real SAST + quality gate on new code); plus [`docs/findings-policy.md`](sast/docs/findings-policy.md): severity → gate mapping, SLAs, dedupe, suppressions that expire | Trivy run live on this repo: 8 findings, 1 CRITICAL **fixed**; shellcheck, JSON/YAML, structural gate checks |
-| [`dast/`](dast) | Dynamic analysis: [`owasp-zap/`](dast/owasp-zap) baseline/full/API/authenticated plans, alert thresholds, WAF reality; [`docs/authorized-testing.md`](dast/docs/authorized-testing.md) and `scope/*.yaml` — an active scan is an attack and needs a name on it | 4-case authorisation matrix executed (1 pass, 3 refusals), plan jobs validated |
+| [`devsecops/`](devsecops) | Security as gates, not a phase: the [gate ladder](devsecops/README.md) (which control catches which defect), a [reference CI pipeline](devsecops/pipeline/security-pipeline.gitlab-ci.yml) wiring secrets → SCA → SAST → build → image → SBOM+sign → DAST → policy-verify, [supply chain](devsecops/supply-chain) (syft SBOM, keyless cosign sign + attest), [Kyverno policies](devsecops/policy) (digest-pinned, signed-only, no privileged, scoped PSA), [secrets](devsecops/secrets) (gitleaks config, pre-commit, the rotation playbook) | stage/job coherence, `allow_failure` banned in security stages, signature identity pinned in every Kyverno attestor, shellcheck |
+| [`devsecops/sast/`](devsecops/sast) | Static analysis, one directory per tool: [`snyk/`](devsecops/sast/snyk) (SCA + Code + IaC, `monitor` for CVEs disclosed after the build), [`trivy/`](devsecops/sast/trivy) (deps, secrets, misconfig, images, SBOM), [`sonarqube/`](devsecops/sast/sonarqube) (real SAST + quality gate on new code); plus [`docs/findings-policy.md`](devsecops/sast/docs/findings-policy.md): severity → gate mapping, SLAs, dedupe, suppressions that expire | Trivy run live on this repo: 8 findings, 1 CRITICAL **fixed**; shellcheck, JSON/YAML, structural gate checks |
+| [`devsecops/dast/`](devsecops/dast) | Dynamic analysis: [`owasp-zap/`](devsecops/dast/owasp-zap) baseline/full/API/authenticated plans, alert thresholds, WAF reality; [`docs/authorized-testing.md`](devsecops/dast/docs/authorized-testing.md) and `scope/*.yaml` — an active scan is an attack and needs a name on it | 4-case authorisation matrix executed (1 pass, 3 refusals), plan jobs validated |
 | [`infrastructure-as-code/`](infrastructure-as-code) | Two clean halves: [`terraform/`](infrastructure-as-code/terraform) provisions Proxmox VMs, [`ansible/`](infrastructure-as-code/ansible) configures them (sshd validated before restart, ufw before enable, chrony, fail2ban, Docker, Swarm, kubeadm prep, verification) | `ansible-playbook --syntax-check` (7 playbooks), `tofu init`/`validate`/`fmt -check` |
 | [`docs/stack-matrix.md`](docs/stack-matrix.md) | What "set up" actually includes per stack — host hardening, Swarm update policies, kubeadm HA, pipeline shape, Prometheus design, Postgres/MariaDB HA | scope document / definition of done |
 
@@ -126,9 +127,10 @@ cd ../../ansible && make site && make check
 | `shellcheck --severity=warning` | 15 scripts, including the replica bootstrap entrypoint |
 | `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
-| `shellcheck` + `bash -n` | 44 scripts repo-wide (39 under `proxmox/`, `object-storage/`, `nexus/`, `sast/`, `dast/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
+| `shellcheck` + `bash -n` | 45 scripts repo-wide (40 under `proxmox/`, `object-storage/`, `nexus/`, `devsecops/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
 | `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
-| `trivy fs` (real run) | `sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `k8s-platform/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
+| `trivy fs` (real run) | `devsecops/sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `k8s-platform/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
+| `check-devsecops.py` | pipeline stages/jobs coherent, no `allow_failure` in a security stage, every Kyverno `verifyImages` attestor has subject+issuer, gitleaks extends the default ruleset |
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
 | `kubeconform -strict` on `k8s-platform/production/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
 | `zabbix/scripts/check-configs.py` | server parameters all exist in 7.0, caches above the floor, no literal DB password, agent/compose hostname consistent |
@@ -198,8 +200,13 @@ proxmox/               PVE cluster + PBS concepts, configs, runbooks
 object-storage/        object storage section
   silo/                S3-compatible, two sites, site replication
 nexus/                 artifact repository: proxies, hosted, groups, CI wiring
-sast/                  static: snyk, trivy, sonarqube + findings policy
-dast/                  dynamic: owasp-zap, scope files, authorised-testing rules
+devsecops/             security as gates
+  sast/                static: snyk, trivy, sonarqube + findings policy
+  dast/                dynamic: owasp-zap, scope files, authorised-testing rules
+  pipeline/            the reference CI graph (secrets → SCA → SAST → sign → DAST → policy)
+  supply-chain/        SBOM, keyless signing, provenance
+  policy/              Kyverno admission gates
+  secrets/             gitleaks config, pre-commit, rotation playbook
   storage/             Ceph vs ZFS vs NAS, capacity math, storage runbooks
 infrastructure-as-code/
   terraform/           VMs, disks, NICs, static IPs (OpenTofu)

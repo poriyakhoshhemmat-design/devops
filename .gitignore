@@ -33,9 +33,10 @@ __pycache__/
 # store, not in git. The cache alone is hundreds of MB.
 .trivy-cache/
 **/.trivy-cache/
-sast/trivy/reports/
-dast/owasp-zap/reports/
-dast/reports/
+# Path-independent on purpose: these broke silently when sast/ and dast/ moved into
+# devsecops/, and four trivy reports nearly got committed as a result.
+**/trivy/reports/
+**/owasp-zap/reports/
 **/sbom-*.cdx.json
 **/coverage.xml
 **/lcov.info

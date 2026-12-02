@@ -1,0 +1,245 @@
+# Kyverno ClusterPolicies: the admission gates.
+#
+# These are kyverno.io/v1 objects. Without the Kyverno controller they apply and do
+# nothing, which is why the README insists on Audit -> reports -> Enforce.
+#
+# Every policy here is scoped to the `shop` namespace so applying this file to a cluster
+# cannot lock the operator out of kube-system. Widen `match.any.resources.namespaces`
+# deliberately, never with a wildcard you did not think about.
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-image-digest
+  annotations:
+    policies.kyverno.io/title: Require image digest
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      A tag is mutable. Requiring repo@sha256:... means the thing that was scanned is
+      the thing that runs.
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: require-digest
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: "image must be pinned by digest (repo@sha256:...), not a tag"
+        pattern:
+          spec:
+            containers:
+              - image: "*@sha256:*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: medium
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: no-latest-tag
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: ":latest (and an untagged image) resolves to a moving target"
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: allowed-registries
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: >-
+          Only the organisation's registries are allowed. A Docker Hub image that
+          nobody scanned is the most common way unvetted code reaches production.
+        pattern:
+          spec:
+            containers:
+              - image: "ghcr.io/example/* | registry.example.com/*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-resource-requests-limits
+  annotations:
+    policies.kyverno.io/category: Reliability
+    policies.kyverno.io/severity: medium
+spec:
+  # Audit first: half a cluster is usually missing limits already.
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: requests-and-limits
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: "every container needs resources.requests and resources.limits"
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests:
+                    cpu: "?*"
+                    memory: "?*"
+                  limits:
+                    cpu: "?*"
+                    memory: "?*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-probes
+  annotations:
+    policies.kyverno.io/category: Reliability
+    policies.kyverno.io/severity: medium
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: readiness-and-liveness
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: "readinessProbe and livenessProbe are required"
+        pattern:
+          spec:
+            containers:
+              - readinessProbe:
+                  periodSeconds: "?*"
+                livenessProbe:
+                  periodSeconds: "?*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-privileged-and-hostpath
+  annotations:
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Pod Security Admission at `restricted` already blocks this. Kept as a second,
+      explicit layer because PSA can be switched off by one namespace label edit and
+      this cannot.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: no-privileged
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: "privileged containers are not allowed"
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  privileged: "false"
+    - name: no-hostpath
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      validate:
+        message: "hostPath volumes are not allowed (use a PVC, CSI volume or emptyDir)"
+        pattern:
+          spec:
+            =(volumes):
+              - X(hostPath): "null"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signatures
+  annotations:
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/description: >-
+      Keyless cosign verification. The trust model is two fields: who built the image
+      (the CI project's OIDC subject) and who vouched for that identity (the issuer).
+      A signature with a valid issuer but any subject is a signature from anyone.
+spec:
+  validationFailureAction: Audit
+  background: false
+  webhookTimeoutSeconds: 30
+  failurePolicy: Fail
+  rules:
+    - name: verify-signature
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["shop"]
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/example/*"
+            - "registry.example.com/*"
+          # A single attestor is enough: one signature from the right identity.
+          attestors:
+            - count: 1
+              entries:
+                - keyless:
+                    subject: "https://gitlab.com/poriyakhoshhemmat-design/devops//.gitlab-ci.yml@refs/heads/main"
+                    issuer: "https://gitlab.com"
+                    # Rekor proves the signature existed at a point in time; without it
+                    # a signature can be back-dated after a key compromise.
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          # Mutate to the digest the signature covers, so the running container is
+          # byte-identical to the verified artefact.
+          mutateDigest: true
+---
+# The exception form, with a namespace and an owner. Delete it when the reason is gone;
+# an exception with no date is a policy change.
+apiVersion: kyverno.io/v2
+kind: PolicyException
+metadata:
+  name: allow-dev-namespace-latest
+  namespace: dev
+spec:
+  exceptions:
+    - policyName: disallow-latest-tag
+      ruleNames:
+        - no-latest-tag
+  match:
+    any:
+      - resources:
+          namespaces: ["dev"]
+          kinds: ["Pod"]

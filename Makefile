@@ -15,12 +15,13 @@ IAC := infrastructure-as-code
 PROX := proxmox
 SILO := object-storage/silo
 NEXUS := nexus
-SAST := sast
-DAST := dast
+DEVSECOPS := devsecops
+SAST := devsecops/sast
+DAST := devsecops/dast
 
 .PHONY: help validate \
         validate-observability validate-zabbix validate-elk validate-k8s validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
-        validate-sast validate-dast \
+        validate-devsecops validate-sast validate-dast \
         up-observability up-zabbix up-elk pg-up pg-status galera-up galera-status clean
 
 help: ## show this help
@@ -30,7 +31,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-sast validate-dast ## run every validation gate in the repo
+validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-devsecops validate-sast validate-dast ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -81,6 +82,10 @@ validate-silo: ## object storage scripts + policies + KES config
 	@for f in $(SILO)/config/policies/*.json $(SILO)/config/ilm/*.json; do python3 -m json.tool "$$f" >/dev/null || exit 1; done && echo "  json: ok"
 	@python3 -c "import yaml; yaml.safe_load(open('$(SILO)/config/kes-config.yaml'))" && echo "  kes config: ok"
 	@$(SILO)/scripts/silo-bootstrap.sh --dry-run >/dev/null 2>&1 && echo "  bootstrap dry-run: clean"
+
+validate-devsecops: ## the security pipeline: stage/job coherence, scoped policies, pinned signature identity
+	@python3 $(DEVSECOPS)/scripts/check-devsecops.py
+	@shellcheck --severity=warning $(DEVSECOPS)/supply-chain/*.sh && echo "  shellcheck: ok"
 
 validate-sast: ## shells + configs + "can this gate actually fail" checks
 	@shellcheck --severity=warning $(SAST)/*/scripts/*.sh $(SAST)/sonarqube/config/*.sh && echo "  shellcheck: ok"
