@@ -1,0 +1,11 @@
+# Copy to prod.tfvars and fill in real values. Never commit prod.tfvars (*.tfvars is ignored).
+project_id   = "prj-acme-prod-app"
+project_name = "acme"
+environment  = "prod"
+
+region    = "europe-west1"
+dr_region = "europe-west4"
+
+owner           = "platform-team"
+billing_account = "000000-000000-000000"
+monthly_budget_eur = 500

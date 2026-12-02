@@ -1,0 +1,33 @@
+# Copy to prod.tfvars and fill in the real values. Never commit prod.tfvars — the
+# .gitignore covers *.tfvars, and it is the file that names your real account CIDRs.
+#
+#   cp prod.tfvars.example prod.tfvars
+#   tofu plan -var-file=prod.tfvars
+
+region     = "eu-central-1"
+dr_region  = "eu-west-1"
+project    = "acme"
+environment = "prod"
+
+# Pick a CIDR that does not overlap: office VPN, the other VPCs, the other cloud.
+# Overlap is discovered at peering time, when it is expensive to fix.
+vpc_cidr = "10.20.0.0/16"
+
+availability_zones = ["eu-central-1a", "eu-central-1b", "eu-central-1c"]
+
+# true in production. false only for a lab, and only with docs/06-cost.md open.
+nat_per_az = true
+
+interface_endpoints = [
+  "ecr.api",
+  "ecr.dkr",
+  "logs",
+  "sts",
+  "kms",
+  "secretsmanager",
+]
+
+flow_log_retention_days = 30
+
+owner       = "platform-team"
+cost_center = "platform"

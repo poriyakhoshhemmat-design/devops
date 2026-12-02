@@ -1,0 +1,14 @@
+# OS Login required: no SSH keys in instance metadata.
+#
+# The default model puts an `ssh-keys` entry in project or instance metadata, which is a
+# credential store with no expiry, no per-person revocation, and no record of who connected.
+# OS Login moves the keys to the IAM layer: access is a role, revocation is removing the
+# binding, and every login appears in Cloud Audit Logs.
+#
+# Consequence: existing metadata keys stop working at the next login. Apply this in dryRun
+# first (change `enforce: true` to `enforce: false` + `dryRun: true`), read the violations,
+# then enforce. That ordering is what scripts/check-org-policies.py exists to enforce.
+name: organizations/000000000000/policies/compute.requireOsLogin
+spec:
+  rules:
+    - enforce: true

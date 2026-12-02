@@ -32,6 +32,8 @@ everything works is a repo whose claims are worth nothing.
 | `devsecops/sast` | `trivy fs .` (real run) | 8 misconfigurations → 1 CRITICAL (cluster-wide Secret read) → fixed → 5 findings, CRITICAL 0. Vulnerability DB was unavailable, and the script says so |
 | `devsecops/dast` | scope matrix check, 61-rule threshold table, `zap-scan.sh` argument handling | 4/4 scope cases behave (refuse/pass) |
 | `nexus/` | `check-groovy.py` | 15 `create` calls, 15 guarded; 4 `addRole`, 4 guarded |
+| `aws/` | `tofu validate` (real AWS provider 5.100.0) on the composition and both modules; `check-policies.py`; `audit-terraform.sh`; `tofu fmt -check` | the modules are type-correct against the actual provider schema — the check that rejects a renamed attribute; 10 policy files pass the structural rules; the data tier provably has no default route |
+| `gcp/` | `tofu validate` (real `google` provider 6.x) on the composition and the network module; `check-org-policies.py`; `tofu fmt -check` | same, plus: 6 org policy documents use known constraint ids and none of the critical ones is shipping in `dryRun` |
 | `proxmox/` | `check-configs.sh` | 58 static checks over HA/firewall/PBS/WireGuard/storage configs |
 | `infrastructure-as-code` | `ansible-playbook --syntax-check`, `tofu validate` | every playbook parses; terraform validates |
 | whole repo | `shellcheck -S warning` | 54 scripts, **0 findings** |
@@ -41,6 +43,8 @@ everything works is a repo whose claims are worth nothing.
 
 | Section | Why it was not executed |
 |---|---|
+| `aws/` | **no AWS credentials exist in this environment, and nothing was applied to an account.** What ran: `tofu validate` against the real AWS provider v5.100.0 (composition + both modules), `tofu fmt -check`, `check-policies.py` on 10 policy files, `audit-terraform.sh`. `preflight.sh` exits 2 without the CLI/credentials rather than reporting ok |
+| `gcp/` | same: no credentials, no project. What ran: `tofu validate` against the real `google` provider v6.x, `tofu fmt -check`, `check-org-policies.py` on 6 org policy documents. The org policies have never been attached to an organisation, so their *effect* is unproven — only their shape |
 | `observability/elk-stack` | `docker.elastic.co` is unreachable from here (`dial tcp 34.56.16.77:443: i/o timeout`). The stack has **never started**. Every claim in that section is config review plus structural checks; the README says so at the top |
 | `helm/charts/redis` | `charts.bitnami.com` unreachable → its `values.schema.json` was never exercised. Structurally checked by `check-charts.py` only |
 | `helm/helmfile.yaml` | `helmfile` renders the whole set at once; the individual releases were rendered instead. The file is checked for pins, ordering and orphans, not executed |

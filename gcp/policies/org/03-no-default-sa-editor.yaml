@@ -1,0 +1,14 @@
+# Default service accounts do not get Editor.
+#
+# Every project ships with `<project-number>-compute@developer.gserviceaccount.com` and
+# `@appspot.gserviceaccount.com`, and by default they are granted `roles/editor` - which on a
+# VM means "the instance can do almost anything in the project". That grant is invisible in
+# the console's IAM page in older projects, and it is the most common path from SSRF to
+# project takeover.
+#
+# With this enforced, a VM's default service account has no permissions until someone grants
+# them explicitly, which forces the question "what does this workload actually need?".
+name: organizations/000000000000/policies/iam.automaticIamGrantsForDefaultServiceAccounts
+spec:
+  rules:
+    - enforce: true

@@ -195,3 +195,42 @@ render:terraform:
       cd infrastructure-as-code/terraform
       tofu init -backend=false -input=false >/dev/null
       tofu validate
+
+# --- multi-cloud ---------------------------------------------------------------
+# `tofu validate` resolves the real provider schema, so this catches a wrong attribute
+# name in exactly the same way kubeconform catches a wrong field in a manifest. No
+# credentials are used or needed: nothing is planned or applied.
+validate:cloud-aws:
+  stage: validate
+  image:
+    name: ghcr.io/opentofu/opentofu:1.8.1
+    entrypoint: [""]
+  before_script:
+    - apk add --no-cache bash python3 py3-yaml >/dev/null
+  script:
+    - tofu fmt -check -recursive aws/terraform
+    - cd aws/terraform/environments/prod
+    - tofu init -backend=false -input=false && tofu validate
+    - cd ../../../../
+    - for m in aws/terraform/modules/*/; do
+        cd "$m" && tofu init -backend=false -input=false >/dev/null && tofu validate && cd - >/dev/null;
+      done
+    - python3 aws/scripts/check-policies.py
+    - bash aws/scripts/audit-terraform.sh
+
+validate:cloud-gcp:
+  stage: validate
+  image:
+    name: ghcr.io/opentofu/opentofu:1.8.1
+    entrypoint: [""]
+  before_script:
+    - apk add --no-cache bash python3 py3-yaml >/dev/null
+  script:
+    - tofu fmt -check -recursive gcp/terraform
+    - cd gcp/terraform/environments/prod
+    - tofu init -backend=false -input=false && tofu validate
+    - cd ../../../../
+    - for m in gcp/terraform/modules/*/; do
+        cd "$m" && tofu init -backend=false -input=false >/dev/null && tofu validate && cd - >/dev/null;
+      done
+    - python3 gcp/scripts/check-org-policies.py

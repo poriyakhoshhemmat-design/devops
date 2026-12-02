@@ -1,0 +1,14 @@
+# Service account keys cannot be created anywhere in the organisation.
+#
+# This is the single highest-value GCP control. A service account key is a permanent
+# credential: it does not expire, it is not tied to a workload, and it is the credential type
+# most often found in a repository or a CI variable. Workload Identity Federation and
+# Workload Identity replace every legitimate use.
+#
+# Consequence to plan for: a legacy CI system that can only authenticate with a JSON key will
+# stop working. That migration is the point - and it is why this is applied at the org level
+# and not per project, where it would be an exception nobody remembers.
+name: organizations/000000000000/policies/iam.disableServiceAccountKeyCreation
+spec:
+  rules:
+    - enforce: true

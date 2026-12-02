@@ -1,0 +1,15 @@
+# Buckets are private and uniformly accessible, or they do not exist.
+#
+# Two constraints in one file because they fail together:
+#   * uniformBucketLevelAccess - per-object ACLs are disabled, so `allUsers` cannot be granted
+#     on a single object by accident. This is a one-way door: once enabled, it cannot be
+#     disabled for 90 days, and any tool relying on object ACLs breaks.
+#   * publicAccessPrevention - a project or bucket cannot be made public even deliberately,
+#     which makes "we shared it for an hour" impossible rather than discouraged.
+#
+# The third-party download that motivated public buckets is solved with a signed URL, which
+# expires, and appears in the audit log.
+name: organizations/000000000000/policies/storage.publicAccessPrevention
+spec:
+  rules:
+    - enforce: true

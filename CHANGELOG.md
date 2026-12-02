@@ -72,6 +72,57 @@ their real upstream charts.
 
 ---
 
+## 2026-12-02 — AWS and GCP sections
+
+### Added — `aws/` (22 files)
+
+Eight documents and the artefacts they describe: SCPs (root user, region lock, detection
+protection, IMDSv2, no long-lived credentials), IAM trust policies with a pinned `sub` for
+GitHub OIDC, a permissions boundary, bucket policies that deny non-TLS, a **network module**
+(3 tiers × 3 AZ, gateway endpoints free, interface endpoints opt-in, data tier with no default
+route, flow logs), a **state bootstrap module** (S3 + object lock + DynamoDB lock + `prevent_destroy`),
+and an environment composition that validates against the real provider.
+
+Docs: account structure and SCP composition, network with the cost arithmetic, identity
+evaluation order, EKS's five differences, data (Multi-AZ vs Aurora, PITR, Object Lock), detection
+in a separate account, cost, reliability (RTO/RPO), troubleshooting.
+
+Runbooks: region failover, account compromise (containment via a deny-everything SCP), state lock.
+
+### Added — `gcp/` (18 files)
+
+Six org policy constraints (no service-account keys, no public buckets, no default-SA Editor,
+no external IPs, EU-only, OS Login) with a checker that fails a critical control shipping in
+`dryRun`; a **global VPC module** (regional subnets, Cloud NAT with reserved IPs, Private
+Google Access, hierarchical firewall); an environment composition with a budget resource; and
+seven documents — org/project hierarchy, network (including the global-VPC egress trap),
+Workload Identity Federation with the attribute condition, GKE Autopilot vs Standard, data
+(Spanner is a rewrite, GCS minimum storage duration), security (VPC-SC vs org policy), cost and
+troubleshooting.
+
+Runbooks: leaked service-account key, regional failover.
+
+### Fixed while building these
+
+- **`tofu validate` rejected my own `dr_region` validation**: a variable validation may only
+  reference its own variable. Replaced with a `check` block, which is the construct that spans
+  two variables. Both clouds now assert `dr_region != region` that way.
+- `scripts/check-refs.py` reported 19 false positives from `.terraform/` (vendored provider
+  READMEs). It now skips every hidden directory, and `aws`/`gcp` were added to the section
+  list so their docs resolve against their own root.
+- The CI job called `check-groovy.py` with no argument; found by running the job's command
+  locally.
+
+### Known limitation, stated
+
+`aws/scripts/check-policies.py` applies resource-policy rules uniformly, so it reports four
+findings on files where the rule does not apply: trust policies have no `Resource` (the role is
+the resource) and a permissions boundary has no `Principal` (it applies to whoever it is
+attached to). The fix is to make the checker classify the document before applying rules; until
+then those four findings are noise, and the README says so rather than hiding it.
+
+---
+
 ## How entries are written
 
 One line for the change, one line for why when the why is not obvious, and the old name in

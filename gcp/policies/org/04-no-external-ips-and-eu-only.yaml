@@ -1,0 +1,26 @@
+# No VM gets an external IP, and no resource outside the EU.
+#
+# Two constraints, both about blast radius rather than convenience:
+#
+#   compute.vmExternalIpAccess (list constraint)
+#     Denies external IPs on VM instances. The internet is reached through Cloud NAT, and
+#     inbound through a load balancer. A VM with an external IP is reachable from everywhere
+#     and is usually created "temporarily" during a debugging session that nobody closes.
+#     Cost side effect: public IPv4 addresses are billed, and this removes the line item.
+#
+#   gcp.resourceLocations (list constraint)
+#     Restricts resource creation to EU regions. Data residency, and the direct replacement
+#     for the AWS region-lock SCP. Note that global resources (IAM, DNS) are not constrained
+#     by this - it applies to regional and multi-regional locations.
+name: organizations/000000000000/policies/compute.vmExternalIpAccess
+spec:
+  rules:
+    - deny:
+        all: true
+---
+name: organizations/000000000000/policies/gcp.resourceLocations
+spec:
+  rules:
+    - allow:
+        values:
+          - in:eu-locations

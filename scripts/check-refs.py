@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECTIONS = (
     "kubernetes", "helm", "databases", "observability", "devsecops", "nexus",
     "proxmox", "object-storage", "infrastructure-as-code", "ci-templates",
-    "docs", "scripts",
+    "aws", "gcp", "docs", "scripts",
 )
 
 # Extensions that make a token a file even without a leading section name.
@@ -55,7 +55,10 @@ CODE_RE = re.compile(r"`([^`\n]+)`")
 def md_files() -> list[str]:
     out = []
     for base, dirs, files in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "__pycache__")]
+        # Skip every hidden directory, not just .git: .terraform/ vendors provider READMEs
+        # that reference files inside the provider module, and a doc check has no business
+        # reading them (it produced 19 false positives the first time).
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
         for f in files:
             if f.endswith(".md"):
                 out.append(os.path.join(base, f))
