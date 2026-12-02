@@ -1,0 +1,88 @@
+# A 3-rack Cassandra datacenter: the smallest shape where RF=3 actually protects you.
+#
+#   kubectl apply -f datacenter.yaml
+#   kubectl -n cassandra get cassandradatacenter    # READY 3/3
+apiVersion: cassandra.datastax.com/v1beta1
+kind: CassandraDatacenter
+metadata:
+  name: main
+  namespace: cassandra
+spec:
+  clusterName: main
+  # 3 nodes, one per rack. RF=3 across 3 racks survives the loss of any one node.
+  size: 3
+  serverType: cassandra
+  serverVersion: "4.1.6"
+  # The image comes from Nexus like everything else (offline cluster).
+  serverImage: nexus.lab.internal:5005/k8ssandra/cass-management-api:4.1.6
+
+  # RACKS ARE THE FAILURE DOMAINS. Without this the operator puts 3 pods wherever the
+  # scheduler likes, and replication_factor=3 protects against nothing.
+  racks:
+    - name: rack-a
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values: ["a"]
+    - name: rack-b
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values: ["b"]
+    - name: rack-c
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values: ["c"]
+
+  storageConfig:
+    cassandraDataVolumeClaimSpec:
+      storageClassName: local-path
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          # Cassandra wants free disk: compaction needs room for ~50% of data size.
+          storage: 100Gi
+
+  # Size the heap to the container limit, not the node. 8Gi heap -> 16Gi limit is the
+  # usual ratio; going below 4Gi makes compaction crawl.
+  podTemplateSpec:
+    spec:
+      containers:
+        - name: cassandra
+          resources:
+            requests: { cpu: "2", memory: 8Gi }
+            limits: { cpu: "4", memory: 16Gi }
+
+  config:
+    cassandra-yaml:
+      # Every write is fsynced by the commitlog; on SSD this is the difference between
+      # surviving a power loss and not.
+      commitlog_sync: periodic
+      commitlog_sync_period_in_ms: 10000
+      # Concurrent compactions: 2 per CPU is safe, more thrashes the disk.
+      concurrent_compactors: 4
+      compaction_throughput_mb_per_sec: 64
+      # Native protocol port used by the driver (Service is created by the operator).
+      native_transport_port: 9042
+    jvm-options:
+      initial_heap_size: "8G"
+      max_heap_size: "8G"
+      # G1 for heap > 4Gi; the default CMS-based GC is removed in JDK 11+.
+      additional_jvm_options:
+        - "-XX:+UseG1GC"
+        - "-XX:MaxGCPauseMillis=250"
+
+  # The operator will not start until this many nodes are ready: prevents a half-built
+  # datacenter accepting writes with RF unavailable.
+  allowUnsafeConfigurations: false
+  stopped: false

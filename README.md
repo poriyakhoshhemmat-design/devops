@@ -36,6 +36,7 @@ runbook, then the config it describes.
 
 | Directory | What it is | Proof it holds |
 |---|---|---|
+| [`helm/`](helm) | 13 production releases as **values only** (no vendored charts): ingress-nginx, cert-manager, external-secrets, vault, kube-prometheus-stack, loki, postgres (CloudNativePG), cassandra (cass-operator), clickhouse (Altinity), kafka (Strimzi/KRaft), redis, velero, argocd — every one pinned in [`helmfile.yaml`](helm/helmfile.yaml) with wave ordering, every image routed through Nexus | 12 of 13 charts **rendered against the real upstream charts** (`helm template`); the two bugs that found are fixed; values/README/registry/pin + order/orphan checks on all 13 |
 | [`observability/`](observability) — [`prometheus-stack/`](observability/prometheus-stack) | Metrics-first: Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
 | [`observability/zabbix/`](observability/zabbix) | The monitoring system that owns the network: agent/SNMP polling, 4 docs (architecture, templates+discovery, SNMPv3 & traps, alerting+escalation), tuned server/agent2 configs, API onboarding, audit script, 2 runbooks | `docker compose config`, 34 server parameters checked against 7.0's set, agent/compose consistency check, `shellcheck` |
 | [`observability/elk-stack/`](observability/elk-stack) | Logs you can search and keep: Elasticsearch 8.15 + Kibana + Logstash + Filebeat, data streams with an ILM hot→warm→cold→delete policy, ECS-normalised ingest, ssl/roles/API keys, 4 docs, 3 runbooks | `docker compose config`, ILM/template/pipeline structural checks (`check-configs.py`), `shellcheck` |
@@ -130,6 +131,8 @@ cd ../../ansible && make site && make check
 | `shellcheck` + `bash -n` | 45 scripts repo-wide (40 under `proxmox/`, `object-storage/`, `nexus/`, `devsecops/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
 | `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
 | `trivy fs` (real run) | `devsecops/sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `kubernetes/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
+| `helm template` (real charts) | `helm/`: 12 of 13 releases render against their upstream charts. It caught two real bugs: cert-manager's schema rejects `crd:` (the key is `crds`), and the cass-operator chart version is `0.68.1`, not the operator's `1.33.1`. Only `redis` is unrendered — `charts.bitnami.com` is unreachable from here |
+| `helm/scripts/check-charts.py` | 13 charts: values+README present, every values file names the Nexus registry, no floating tags, helmfile versions exact, argocd ordered last, no orphan chart |
 | `check-devsecops.py` | pipeline stages/jobs coherent, no `allow_failure` in a security stage, every Kyverno `verifyImages` attestor has subject+issuer, gitleaks extends the default ruleset |
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
 | `kubeconform -strict` on `kubernetes/production/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
@@ -200,6 +203,7 @@ proxmox/               PVE cluster + PBS concepts, configs, runbooks
 object-storage/        object storage section
   silo/                S3-compatible, two sites, site replication
 nexus/                 artifact repository: proxies, hosted, groups, CI wiring
+helm/                 13 releases as values only, pinned + ordered (helmfile)
 devsecops/             security as gates
   sast/                static: snyk, trivy, sonarqube + findings policy
   dast/                dynamic: owasp-zap, scope files, authorised-testing rules

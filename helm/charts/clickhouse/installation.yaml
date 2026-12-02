@@ -1,0 +1,81 @@
+# One shard, two replicas, three Keepers — the smallest shape that survives a node loss.
+#
+#   kubectl apply -f installation.yaml
+#   kubectl -n clickhouse get chi
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata:
+  name: chi-main
+  namespace: clickhouse
+spec:
+  configuration:
+    # Macros are how ReplicatedMergeTree finds its siblings. Wrong macros = replicas that
+    # never replicate, with no error anywhere.
+    macros:
+      shard: "{{ shardIndex }}"
+      replica: "{{ replicaIndex }}"
+    clusters:
+      - name: main
+        layout:
+          # 1 shard: no write fan-out, so no cross-shard ORDER BY surprises. Add shards
+          # when a single node's insert throughput is the limit.
+          shardsCount: 1
+          replicasCount: 2
+    zookeeper:
+      # ClickHouse Keeper, 3 nodes (Raft quorum). This replaces the old ZooKeeper
+      # requirement and is deployed by the same operator.
+      nodes:
+        - host: keeper-0.keeper.clickhouse.svc.cluster.local
+          port: 2181
+        - host: keeper-1.keeper.clickhouse.svc.cluster.local
+          port: 2181
+        - host: keeper-2.keeper.clickhouse.svc.cluster.local
+          port: 2181
+    files:
+      config.d/parts.xml: |
+        <clickhouse>
+          <merge_tree>
+            <!-- Stop accepting inserts before the disk is actually full. -->
+            <max_partitions_per_insert_block>100</max_partitions_per_insert_block>
+            <parts_to_delay_insert>150</parts_to_delay_insert>
+            <parts_to_throw_insert>300</parts_to_throw_insert>
+          </merge_tree>
+        </clickhouse>
+      users.d/default.xml: |
+        <clickhouse>
+          <profiles>
+            <default>
+              <max_memory_usage>8000000000</max_memory_usage>
+              <max_threads>8</max_threads>
+            </default>
+          </profiles>
+        </clickhouse>
+
+  defaults:
+    templates:
+      podTemplate: clickhouse-pod
+      dataVolumeClaimTemplate: data-volume
+
+  templates:
+    podTemplates:
+      - name: clickhouse-pod
+        spec:
+          containers:
+            - name: clickhouse
+              image: nexus.lab.internal:5005/altinity/clickhouse-server:24.8.4.13
+              resources:
+                requests: { cpu: "1", memory: 4Gi }
+                limits: { cpu: "4", memory: 8Gi }
+    volumeClaimTemplates:
+      - name: data-volume
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 200Gi
+
+  # Keeper ensemble declared explicitly so it can be sized separately from the servers.
+  # 3 members = quorum 2; 2 members is a split-brain waiting for a node restart.
+  # (Apply as separate StatefulSets if you run Keeper outside this CR.)
+  taskID: prod-1-shard-2-replica

@@ -1,0 +1,35 @@
+# cassandra — the cass-operator. The database is a CassandraDatacenter CR (datacenter.yaml).
+#
+# Chart: k8ssandra/cass-operator 0.68.1 (operator 1.33.1 - the two version numbers differ)
+image:
+  registry: nexus.lab.internal:5005
+  repository: k8ssandra/cass-operator
+  tag: v1.33.1
+  pullPolicy: IfNotPresent
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: 500m, memory: 512Mi }
+
+# The operator manages CassandraDatacenter objects cluster-wide.
+clusterRole:
+  create: true
+rbac:
+  create: true
+
+# Admission webhook validates Datacenter CRs (catches a bad rack/storage combo before
+# the operator spends 20 minutes trying to build nodes that cannot work).
+webhook:
+  enabled: true
+  certificate:
+    # cert-manager issues it: the chart's self-signed option creates a cert per upgrade.
+    method: cert-manager
+
+# Metrics are per-datacenter (the operator injects a metrics agent), not per-operator.
+serviceMonitor:
+  enabled: false
+
+# Do not install the bundled k8ssandra stack (Stargate, Reaper, Medusa) from this chart:
+# each is a separate decision with its own resource cost. Enable deliberately:
+k8ssandra:
+  enabled: false

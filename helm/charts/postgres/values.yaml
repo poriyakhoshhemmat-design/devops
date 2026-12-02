@@ -1,0 +1,32 @@
+# postgres — the CloudNativePG operator. The database itself is a CR, in cluster.yaml.
+#
+# Chart: cloudnative-pg/cloudnative-pg — the operator. Deploying PostgreSQL "as a chart"
+# (a StatefulSet with one primary) is the thing this avoids: no failover, no backups, no
+# point-in-time recovery, and an upgrade that is a manual sequence at 02:00.
+replicaCount: 1
+image:
+  repository: nexus.lab.internal:5002/cloudnative-pg/cloudnative-pg
+  pullPolicy: IfNotPresent
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+# The operator reconciles Cluster, Backup, ScheduledBackup and Pooler objects. It needs
+# cluster-wide RBAC by design; it does not need to read arbitrary Secrets beyond the ones
+# it creates for its own clusters.
+rbac:
+  create: true
+
+monitoring:
+  # The operator's own metrics; per-cluster metrics come from the PodMonitor in
+  # cluster.yaml (the operator injects the exporter sidecar).
+  podMonitorEnabled: true
+  grafanaDashboard:
+    create: false        # dashboards come from git, not from a chart flag
+
+# CRDs: installed by the chart. On an operator upgrade, apply the new CRD bundle FIRST -
+# `helm upgrade` will not change an existing CRD schema, and the operator then refuses
+# objects with fields it does not know.
+crds:
+  create: true

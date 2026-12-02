@@ -1,0 +1,50 @@
+# cert-manager — certificate lifecycle, and the issuer ordering that matters.
+#
+# Chart: jetstack/cert-manager v1.16.3
+# The key is `crds` (plural) in chart v1.16. `crd:` is rejected by the chart's schema -
+# found by running `helm template` against the real chart, which is why that check is in
+# the validation path and not just `helm lint`.
+crds:
+  enabled: true
+
+replicaCount: 2
+# Webhook and cainjector each need their own HA; a single webhook pod blocks every
+# Certificate/Issuer operation while it restarts.
+webhook:
+  replicaCount: 2
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+cainjector:
+  replicaCount: 2
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# Nexus for the controller image (see helm/environments/prod/values.yaml).
+image:
+  registry: nexus.lab.internal:5005
+  repository: jetstack/cert-manager-controller
+  # Set at release time; an empty digest falls back to the tag.
+  digest: ""
+
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+# ACME account email and the Let's Encrypt endpoints are NOT here on purpose: they are
+# ClusterIssuer objects (kubernetes/addons/cert-manager/), because an issuer is cluster
+# state, not chart config. Staging first, always:
+#   letsencrypt-staging -> test -> letsencrypt-prod
+# Production rate limits are real and a broken challenge burns them for a week.

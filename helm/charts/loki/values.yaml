@@ -1,0 +1,80 @@
+# loki — logs in Grafana, next to the metrics. Deliberately NOT an ELK replacement.
+#
+# Chart: grafana/loki 6.24.0
+deploymentMode: SingleBinary
+
+loki:
+  image:
+    registry: nexus.lab.internal:5003
+    repository: grafana/loki
+  auth_enabled: false             # single tenant; turn on for multi-team
+  commonConfig:
+    replication_factor: 1         # SingleBinary mode: one writer, no replication
+  storage:
+    type: filesystem
+    filesystem:
+      chunks_directory: /var/loki/chunks
+      rules_directory: /var/loki/rules
+  schemaConfig:
+    configs:
+      - from: "2025-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  limits_config:
+    retention_period: 720h        # 30 days; longer belongs in S3 (see the note below)
+    ingestion_rate_mb: 8
+    ingestion_burst_size_mb: 16
+    max_query_series: 500
+    reject_old_samples: true
+    reject_old_samples_max_age: 168h   # a host with a wrong clock cannot poison the store
+  compactor:
+    retention_enabled: true       # without this, retention_period does nothing
+    delete_request_store: filesystem
+  pattern_ingester:
+    enabled: true                 # extracts fields from log lines without a pipeline
+  querier:
+    max_concurrent: 4
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 3Gi }
+
+singleBinary:
+  replicas: 1                     # filesystem storage cannot be shared; 1 writer only
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: local-path
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 3Gi }
+
+# Components that only exist in the microservices topology - all off.
+backend: { replicas: 0 }
+read: { replicas: 0 }
+write: { replicas: 0 }
+
+gateway:
+  enabled: true
+  image:
+    registry: nexus.lab.internal:5003
+    repository: nginxinc/nginx-unprivileged
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+
+chunksCache:
+  enabled: false                  # needs memcached; single-binary does not benefit
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+  selfMonitoring:
+    enabled: false
+
+test:
+  enabled: false                  # the chart's own smoke-test pod; noise in prod

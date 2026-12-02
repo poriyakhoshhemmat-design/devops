@@ -15,12 +15,13 @@ IAC := infrastructure-as-code
 PROX := proxmox
 SILO := object-storage/silo
 NEXUS := nexus
+HELM := helm
 DEVSECOPS := devsecops
 SAST := devsecops/sast
 DAST := devsecops/dast
 
 .PHONY: help validate \
-        validate-observability validate-zabbix validate-elk validate-k8s validate-kubespray validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
+        validate-observability validate-zabbix validate-elk validate-k8s validate-kubespray validate-helm validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
         validate-devsecops validate-sast validate-dast \
         up-observability up-zabbix up-elk pg-up pg-status galera-up galera-status clean
 
@@ -31,7 +32,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-kubespray validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-devsecops validate-sast validate-dast ## run every validation gate in the repo
+validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-kubespray validate-helm validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-devsecops validate-sast validate-dast ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -49,6 +50,16 @@ validate-db: ## compose model (both stacks + profile), 21 rules, scripts
 	@docker compose --env-file $(DB)/.env -f $(DB)/mariadb/docker-compose.yml --profile proxy config -q && echo "  galera proxy profile: ok"
 	@$(PROMTOOL) check rules $(DB)/postgres/alerts.yml $(DB)/mariadb/alerts.yml | grep -E "SUCCESS|FAILED"
 	@shellcheck --severity=warning $(DB)/postgres/scripts/*.sh $(DB)/postgres/init/*.sh $(DB)/mariadb/scripts/*.sh && echo "  shellcheck: ok"
+
+validate-helm: ## values/README/registry/pin checks; renders against real charts when helm+network allow
+	@python3 $(HELM)/scripts/check-charts.py
+	@if command -v helm >/dev/null 2>&1; then \
+		echo "  helm found - run 'make helm-render' to template every release against upstream"; \
+	else echo "  helm not installed - structural checks only"; fi
+
+helm-render: ## helm template every release against the real upstream charts (needs network)
+	@test -d $(HELM) || exit 1
+	@cd $(HELM) && helmfile -e prod template >/dev/null && echo "  all releases render"
 
 validate-kubespray: ## the Nexus <-> nginx <-> offline.yml port contract + inventory invariants
 	@python3 $(K8S)/kubespray/scripts/check-offline-contract.py

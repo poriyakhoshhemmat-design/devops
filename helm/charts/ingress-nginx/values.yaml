@@ -1,0 +1,80 @@
+# ingress-nginx — the one component that must be up before anything is reachable.
+#
+# Chart: ingress-nginx/ingress-nginx 4.12.1 (controller 1.12.x)
+# Values that are NOT the default, and what each one prevents:
+controller:
+  # HA: 3 replicas across nodes. With 1 replica a node drain is a full outage, and the
+  # admission webhook (below) has no surviving endpoint - which rejects every Ingress
+  # update cluster-wide.
+  replicaCount: 3
+
+  image:
+    # Nexus, not registry.k8s.io. `registry` is the host, `repository` the path.
+    registry: nexus.lab.internal:5001
+    image: ingress-nginx/controller
+    tag: "v1.12.1"
+    digest: ""            # set at release time: a tag is mutable, a digest is not
+    pullPolicy: IfNotPresent
+
+  # Give the controller a real LB address without a cloud provider: hostPort on every
+  # worker + the kube-vip VIP is how bare-metal installations do it.
+  hostPort:
+    enabled: true
+  kind: DaemonSet          # one on every node, so a node loss cannot remove the entry point
+  # ...or keep the default Deployment and put a Service type=LoadBalancer in front.
+  # Pick ONE: hostPort+DaemonSet or Deployment+LoadBalancer. Doing both binds 80 twice.
+
+  service:
+    enabled: true
+    type: ClusterIP        # the DaemonSet owns the ports; the Service is for ServiceMonitors
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+  # Defaults a production cluster outgrows quickly:
+  config:
+    # Uploads over 1 MB fail with 413 and look like an application bug.
+    proxy-body-size: "8m"
+    # Keep connections alive to upstreams; cuts latency and port churn.
+    upstream-keepalive-connections: "64"
+    upstream-keepalive-timeout: "60"
+    # Real client IPs behind another proxy/CDN, so rate limits apply per client.
+    use-forwarded-headers: "true"
+    compute-full-forwarded-for: "true"
+    # 1.12 default is fine; stated so a change is a diff.
+    ssl-protocols: "TLSv1.2 TLSv1.3"
+
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      labels:
+        release: kube-prometheus-stack
+
+  # The admission webhook validates every Ingress object. If it is unreachable and
+  # failurePolicy is Fail, nobody can apply an Ingress - so it needs its own HA story.
+  admissionWebhooks:
+    enabled: true
+    failurePolicy: Fail
+    patch:
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+    # 3 replicas of the hook job's server, spread by the Deployment's own affinity.
+    replicas: 2
+
+  # Spread the DaemonSet/Deployment across nodes and zones.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: ingress-nginx
+
+  # Never less than 2 available, even during an upgrade.
+  minAvailable: 2

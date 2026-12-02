@@ -1,0 +1,30 @@
+# environments/prod/values.yaml — the overlay every release inherits.
+#
+# helmfile passes this file LAST for each release, so it wins over the chart-specific
+# values. It therefore contains only keys that are valid across charts: the `global`
+# block that the common Helm helpers read.
+#
+# Anything chart-specific (nodeSelector, tolerations, replica counts, resource sizes)
+# belongs in charts/<name>/values.yaml, where it sits next to the reason for it. A
+# cluster-wide file that tries to set per-chart paths produces values that are silently
+# ignored, which is worse than not having them.
+global:
+  # The cluster has no route to the internet (kubernetes/kubespray). Every image comes
+  # from the Nexus docker proxies; charts that honour `global.imageRegistry` (all
+  # Bitnami charts, and anything using the common image helper) pick it up from here.
+  # First-party charts need the explicit `image.registry` override in their own values -
+  # scripts/check-charts.py asserts each values file names Nexus somewhere.
+  imageRegistry: "nexus.lab.internal:5005"
+
+  # Pull secret materialised by External Secrets from Vault (see charts/external-secrets).
+  # Every namespace gets the same secret name, so no chart needs a bespoke value.
+  imagePullSecrets:
+    - name: nexus-pull
+
+  # Default StorageClass for every PVC a chart creates. One class, one behaviour.
+  storageClass: "local-path"
+
+  # Everything deploys as a non-root user where the chart allows it; Pod Security
+  # Admission at `restricted` (kubernetes/production/06-security) enforces the rest.
+  securityContext:
+    runAsNonRoot: true

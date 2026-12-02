@@ -1,0 +1,49 @@
+# external-secrets — Vault into ordinary Kubernetes Secrets, with rotation.
+#
+# Chart: external-secrets/external-secrets 0.12.1
+replicaCount: 2
+leaderElect: true
+
+image:
+  repository: nexus.lab.internal:5003/external-secrets/external-secrets
+  tag: ""              # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+
+resources:
+  requests: { cpu: 25m, memory: 64Mi }
+  limits: { cpu: 200m, memory: 192Mi }
+
+# The controller needs to watch ExternalSecret/SecretStore objects cluster-wide; that is
+# a ClusterRole by design. It must NOT be able to read Secrets directly - ESO creates
+# them, and reading them back would be a second copy of the credential in memory.
+serviceAccount:
+  create: true
+  name: external-secrets
+  automountServiceAccountToken: true
+
+# Webhook validates ExternalSecret CRs at admission (catches a typo'd remoteRef before
+# the controller retries forever). Needs cert-manager, which is why helmfile orders it.
+webhook:
+  replicaCount: 2
+  certManager:
+    enabled: true
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+
+certController:
+  replicaCount: 1
+  certManager:
+    enabled: true
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+
+# Scrape it: `externalsecret_sync_calls_error` is the metric that tells you a credential
+# stopped refreshing BEFORE the app starts failing auth.
+serviceMonitor:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+
+# No SecretStore here: a ClusterSecretStore is cluster state, committed in
+# kubernetes/production/06-security (vault-backend) with the Vault path and role.
+# Putting provider config in chart values means it changes with every chart upgrade.

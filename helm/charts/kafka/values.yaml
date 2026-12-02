@@ -1,0 +1,34 @@
+# kafka — Strimzi operator. The cluster is a Kafka CR (kafka.yaml).
+#
+# Chart: strimzi/strimzi-kafka-operator
+replicas: 1                     # leader-elected; 2 is for zero-downtime operator upgrades
+image:
+  registry: nexus.lab.internal:5003
+  repository: strimzi
+  name: operator
+  tag: "0.45.0"
+
+resources:
+  requests: { cpu: 200m, memory: 384Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+# Watch the namespaces this cluster actually uses. Cluster-wide watching a 3-instance
+# operator is a memory cost for no benefit.
+watchAnyNamespace: false
+watchNamespaces:
+  - kafka
+
+# Metrics for the operator itself; the brokers are scraped through the Kafka CR's
+# `jmxPrometheusExporter` and a PodMonitor.
+dashboards:
+  enabled: false                # from git
+kubeRbacProxy:
+  enableMetrics: true
+
+# Topic and user operators: the Topic CR is how topic config (partitions, retention) gets
+# reviewed like code instead of `kafka-topics.sh --alter` on a production broker.
+topicOperator: {}
+userOperator: {}
+
+# Do not let the operator manage its own CRDs on upgrade; apply them explicitly first.
+generateNetworkPolicy: true      # restrictive NetworkPolicy per cluster, derived from listeners

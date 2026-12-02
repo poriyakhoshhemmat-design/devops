@@ -1,0 +1,96 @@
+# velero — cluster resources + persistent volumes into object storage.
+#
+# Chart: vmware-tanzu/velero 8.1.0
+# The point: a backup that has never been restored is a rumour. The schedule below is
+# half of it; the other half is the quarterly restore into a scratch namespace.
+initContainers:
+  # Velero's server waits for the CRDs it needs; the chart's default init container.
+  - name: velero-plugin-for-aws
+    image: nexus.lab.internal:5005/velero/velero-plugin-for-aws:v1.11.0
+    imagePullPolicy: IfNotPresent
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+
+configuration:
+  # S3 to Silo (our object storage). Velero speaks S3, so no plugin change is needed -
+  # only the endpoint.
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: velero
+      default: true
+      config:
+        region: lab
+        s3ForcePathStyle: "true"
+        s3Url: https://silo.lab.internal:9000
+        # Some S3 implementations need SigV4 explicitly; harmless when unnecessary.
+        signatureVersion: "4"
+      # Backups cannot be taken while the location is Unavailable. This is the check
+      # that turns "velero is installed" into "velero can actually write".
+      credential:
+        name: velero-s3
+        key: cloud
+  volumeSnapshotLocation: []
+  # No cloud provider: CSI snapshots instead of the AWS EBS plugin.
+  features: EnableCSI
+  # Prune backups older than 30 days from the bucket as well as the API.
+  defaultBackupTTL: 720h
+
+# The node agent does filesystem backups for volumes whose CSI driver has no snapshot
+# support (and for PVCs on StorageClasses that cannot snapshot).
+deployNodeAgent: true
+nodeAgent:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  tolerations:
+    - operator: Exists
+      effect: NoSchedule
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+credentials:
+  # From Vault via External Secrets; a `cloud` file in values would be a credential in git.
+  useSecret: true
+  existingSecret: velero-s3
+  secretContents: {}
+
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+schedules:
+  # Everything except the things you never want to restore over a live cluster.
+  daily-full:
+    schedule: "0 1 * * *"
+    useOwnerReferencesInBackup: false
+    template:
+      ttl: 720h
+      storageLocation: default
+      includedNamespaces: ["*"]
+      excludedNamespaces: ["kube-system", "velero"]
+      # Volume snapshots when the CSI driver supports it, filesystem backup otherwise.
+      snapshotVolumes: true
+      defaultVolumesToFsBackup: false
+      # Do not back up a Secret twice: it is already in the backup of its namespace.
+      includeClusterResources: true
+  # Persistent volumes are big; snapshot them less often than the manifests.
+  weekly-volumes:
+    schedule: "0 2 * * 0"
+    template:
+      ttl: 1440h
+      storageLocation: default
+      includedNamespaces: ["*"]
+      snapshotVolumes: true
+      includeClusterResources: false
+      orLabelSelectors:
+        - matchExpressions:
+            - key: backup
+              operator: In
+              values: ["true"]

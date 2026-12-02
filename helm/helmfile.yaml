@@ -1,0 +1,194 @@
+# helmfile.yaml — every release, pinned and ordered.
+#
+# helmfile turns "which version is deployed where" into one reviewable file. `helmfile
+# apply` is idempotent: it diffs the cluster against this file and applies the delta.
+#
+#   helmfile -e prod diff     # what would change
+#   helmfile -e prod apply    # apply it
+#   helmfile -e prod sync     # apply + prune removed releases
+#
+# Repositories are listed once. Versions are pinned exactly: a floating chart version is
+# an upgrade nobody reviewed.
+repositories:
+  - name: ingress-nginx
+    url: https://kubernetes.github.io/ingress-nginx
+  - name: jetstack
+    url: https://charts.jetstack.io
+  - name: external-secrets
+    url: https://charts.external-secrets.io
+  - name: hashicorp
+    url: https://helm.releases.hashicorp.com
+  - name: prometheus-community
+    url: https://prometheus-community.github.io/helm-charts
+  - name: grafana
+    url: https://grafana.github.io/helm-charts
+  - name: cloudnative-pg
+    url: https://cloudnative-pg.github.io/charts
+  - name: k8ssandra
+    url: https://helm.k8ssandra.io/stable
+  - name: altinity
+    url: https://altinity.github.io/clickhouse-operator
+  - name: strimzi
+    url: https://strimzi.io/charts/
+  - name: argo
+    url: https://argoproj.github.io/argo-helm
+  - name: bitnami
+    url: https://charts.bitnami.com/bitnami
+  - name: vmware-tanzu
+    url: https://vmware-tanzu.github.io/helm-charts
+
+environments:
+  prod:
+    values:
+      - environments/prod/values.yaml
+
+---
+releases:
+  # ---- wave 1: CRDs and controllers -----------------------------------------
+  # A wave boundary is `needs:`: a release does not start until the named ones are
+  # deployed AND ready, which is what stops "Certificate not found" races at boot.
+  - name: ingress-nginx
+    namespace: ingress-nginx
+    chart: ingress-nginx/ingress-nginx
+    version: 4.12.1
+    values:
+      - charts/ingress-nginx/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  - name: cert-manager
+    namespace: cert-manager
+    chart: jetstack/cert-manager
+    version: v1.16.3
+    values:
+      - charts/cert-manager/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  - name: external-secrets
+    namespace: external-secrets
+    chart: external-secrets/external-secrets
+    version: 0.12.1
+    values:
+      - charts/external-secrets/values.yaml
+      - environments/prod/values.yaml
+    needs:
+      - cert-manager
+    wait: true
+    atomic: true
+
+  - name: vault
+    namespace: vault
+    chart: hashicorp/vault
+    version: 0.29.1
+    values:
+      - charts/vault/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  # ---- wave 2: observability (needs cert-manager for its webhooks) -----------
+  - name: kube-prometheus-stack
+    namespace: monitoring
+    chart: prometheus-community/kube-prometheus-stack
+    version: 66.2.1
+    values:
+      - charts/kube-prometheus-stack/values.yaml
+      - environments/prod/values.yaml
+    needs:
+      - cert-manager
+    wait: true
+    atomic: true
+    timeout: 900
+
+  - name: loki
+    namespace: monitoring
+    chart: grafana/loki
+    version: 6.24.0
+    values:
+      - charts/loki/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  # ---- wave 3: stateful operators and their CRs ------------------------------
+  - name: cloudnative-pg
+    namespace: cnpg-system
+    chart: cloudnative-pg/cloudnative-pg
+    version: 0.23.0
+    values:
+      - charts/postgres/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  - name: cass-operator
+    namespace: cass-operator
+    chart: k8ssandra/cass-operator
+    # Chart 0.68.1 ships operator 1.33.1. The chart version and the operator version are
+    # different numbers - pinning the wrong one fails with "no chart version found".
+    version: 0.68.1
+    values:
+      - charts/cassandra/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  - name: clickhouse-operator
+    namespace: clickhouse
+    chart: altinity/altinity-clickhouse-operator
+    version: 0.24.5
+    values:
+      - charts/clickhouse/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  - name: strimzi-kafka-operator
+    namespace: kafka
+    chart: strimzi/strimzi-kafka-operator
+    version: 0.45.0
+    values:
+      - charts/kafka/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  - name: redis
+    namespace: redis
+    chart: bitnami/redis
+    version: 20.6.1
+    values:
+      - charts/redis/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  # ---- wave 4: backup, then delivery ---------------------------------------
+  - name: velero
+    namespace: velero
+    chart: vmware-tanzu/velero
+    version: 8.1.0
+    values:
+      - charts/velero/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
+  # Last on purpose: argocd adopts the charts above. Installing it first means it
+  # immediately tries to sync releases that do not exist yet, and the app-of-apps shows
+  # a wall of red that nobody can tell apart from a real failure.
+  - name: argocd
+    namespace: argocd
+    chart: argo/argo-cd
+    version: 7.7.11
+    values:
+      - charts/argocd/values.yaml
+      - environments/prod/values.yaml
+    needs:
+      - ingress-nginx
+      - cert-manager
+    wait: true
+    atomic: true

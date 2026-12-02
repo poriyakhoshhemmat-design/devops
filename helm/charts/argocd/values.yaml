@@ -1,0 +1,127 @@
+# argocd — GitOps delivery for everything above. Installed last, on purpose.
+#
+# Chart: argo/argo-cd 7.7.11 (Argo CD 2.13.x)
+global:
+  image:
+    # One registry for every Argo component image.
+    repository: nexus.lab.internal:5003/argoproj/argocd
+    tag: v2.13.3
+
+# HA for every controller: a single replica of any of these is a single point of failure
+# for deploys (not for running workloads - that is the point of GitOps).
+controller:
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+  # Metrics + the controller's own ServiceMonitor for kube-prometheus-stack.
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      labels:
+        release: kube-prometheus-stack
+
+server:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  # TLS is terminated at ingress-nginx (cert-manager issues the cert), so Argo's own
+  # server runs plain HTTP behind it.
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+      # Argo streams responses (logs, sync events); a short proxy_read_timeout drops them.
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    hosts: ["argocd.example.com"]
+    tls: true
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      labels:
+        release: kube-prometheus-stack
+
+repoServer:
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+applicationSet:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+
+# Backing store for Argo's own state: HA Redis (3 replicas, sentinel). Without it, Argo
+# loses the app cache on every restart and re-reconciles everything at once - which looks
+# like a thundering herd against the API server.
+redis-ha:
+  enabled: true
+  haproxy:
+    enabled: true
+  redis:
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+
+configs:
+  # Default-deny RBAC: a new SSO user sees everything and can change nothing.
+  rbac:
+    create: true
+    policy.default: role:readonly
+    policy.csv: |
+      # Teams get their namespaces, not the cluster.
+      p, role:team-shop, applications, get, shop/*, allow
+      p, role:team-shop, applications, sync, shop/*, allow
+      g, oidc:team-shop, role:team-shop
+  params:
+    # TLS ends at the ingress; the server speaking plain HTTP behind it is fine and
+    # avoids a second certificate to rotate.
+    server.insecure: true
+    # Compare by annotation, not by the legacy label: labels change pod selectors.
+    resource.compareoptions: |
+      ignoreAggregatedRoles: true
+  cm:
+    # Reconcile interval: fast enough to notice drift, slow enough not to hammer the API.
+    timeout.reconciliation: 180s
+    # Sensible pruning for the app-of-apps pattern.
+    application.instanceLabelKey: argocd.argoproj.io/instance
+    kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
+    # Do not let Argo deploy into kube-system: an Argo mistake must not be able to break
+    # the cluster's own plumbing.
+    resource.exclusions: |
+      - apiGroups: ["*"]
+        kinds: ["*"]
+        clusters: ["*"]
+    # OIDC against the IdP; the client secret is a Secret materialised by ESO.
+    url: https://argocd.example.com
+    oidc.config: |
+      name: IdP
+      issuer: https://idp.example.com
+      clientID: argocd
+      clientSecret: $oidc.clientSecret
+    # Health check for CRDs whose status Argo does not know by default.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = "Waiting for sync"
+      if obj.status ~= nil then
+        if obj.status.health then
+          hs.status = obj.status.health.status
+          hs.message = obj.status.health.message or ""
+        end
+      end
+      return hs
+
+# SSO via the IdP, not the local admin: `dex.enabled: false` and OIDC below.
+dex:
+  enabled: false

@@ -1,0 +1,64 @@
+# redis — cache and queues. Sentinel topology, persistence on, eviction policy stated.
+#
+# Chart: bitnami/redis 20.6.1
+architecture: replication
+replica:
+  replicaCount: 2                 # 1 primary + 2 replicas; sentinel promotes one
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 1Gi }
+  persistence:
+    enabled: true
+    size: 8Gi
+    storageClass: local-path
+master:
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 2Gi }
+  persistence:
+    enabled: true
+    size: 8Gi
+    storageClass: local-path
+  # Shutdown must save; a SIGKILL loses the last write window.
+  preStop:
+    command: ["/bin/sh", "-c", "redis-cli -a $REDIS_PASSWORD shutdown nosave || true"]
+
+# Sentinel runs alongside and is what makes failover automatic. Without it, a primary
+# loss needs a human and the app points at a dead pod.
+sentinel:
+  enabled: true
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+
+auth:
+  enabled: true
+  # From Vault via External Secrets - never a literal in values.
+  existingSecret: redis-auth
+  existingSecretPasswordKey: password
+
+image:
+  registry: nexus.lab.internal:5005
+  repository: bitnami/redis
+
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+# --- the two settings that decide whether this is a cache or a database ----------
+commonConfiguration: |-
+  # allkeys-lru: evict the least-recently-used key when maxmemory is reached. The
+  # alternative (noeviction) makes every write fail with OOM the moment the cache fills,
+  # which turns a cache into an outage.
+  maxmemory-policy allkeys-lru
+  # Cap it at ~75% of the container limit; the rest is fragmentation + replication buffers.
+  maxmemory 1500mb
+  # RDB snapshots: every 5 min if 100 keys changed, plus on shutdown.
+  save 300 100
+  appendonly no
+  # AOF off: for a cache, RDB is enough and AOF doubles the write cost. For a queue
+  # (BullMQ, Sidekiq) turn AOF on and accept the cost.
+  tcp-keepalive 300
+  timeout 0

@@ -1,0 +1,136 @@
+# A production PostgreSQL cluster managed by CloudNativePG.
+#
+# Applied after the operator (chart: charts/postgres/values.yaml). Everything here is
+# reconciled: change `instances` and the operator adds a node; there is no StatefulSet to
+# edit by hand.
+#
+#   kubectl apply -f cluster.yaml
+#   kubectl -n shop get cluster pg-main          # INSTANCES 3/3, healthy
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pg-main
+  namespace: shop
+spec:
+  # One primary + two replicas. A 2-instance cluster cannot fail over without a window
+  # where there is no replica to promote.
+  instances: 3
+
+  imageName: nexus.lab.internal:5002/cloudnative-pg/postgresql:16.4
+
+  postgresql:
+    parameters:
+      # Sized against the CONTAINER LIMIT (2Gi), not the host's RAM. This is the single
+      # most common CNPG mistake: a value copied from a VM config OOM-kills the pod.
+      shared_buffers: "512MB"
+      effective_cache_size: "1536MB"
+      work_mem: "8MB"
+      maintenance_work_mem: "128MB"
+      max_connections: "100"
+      # Log slow queries; the cheapest performance data you will ever get.
+      log_min_duration_statement: "1000"
+      # Fail the switchover rather than promote a badly lagged replica.
+      wal_keep_size: "512MB"
+    # Extensions the operator will install into the image.
+    # (pg_stat_statements is what makes `EXPLAIN` advice meaningful later.)
+
+  storage:
+    size: 50Gi
+    storageClass: local-path
+  # WAL on its own volume: predictable data I/O, and the backup stream does not compete
+  # with the data file writes.
+  walStorage:
+    size: 10Gi
+    storageClass: local-path
+
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+
+  # Spread instances across nodes; two primaries-candidates on one host is not HA.
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: preferred
+
+  # Primary switchover must not take the whole cluster down.
+  minSyncReplicas: 0
+  maxSyncReplicas: 0
+
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+      # A locale change after initdb requires dump/restore; decide it now.
+      encoding: UTF8
+      localeCType: C
+      localeCollate: C
+      # Extensions available to the app.
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+        - CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+  # --- backups ------------------------------------------------------------------
+  # To Silo (S3), not to the cluster's own disk. Compression + a retention policy are
+  # what keep a year of PITR affordable.
+  backup:
+    barmanObjectStore:
+      destinationPath: "s3://pg-backups/pg-main"
+      endpointURL: "https://silo.lab.internal:9000"
+      s3Credentials:
+        accessKeyId:
+          name: pg-main-backup
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: pg-main-backup
+          key: SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+        maxParallel: 2
+      data:
+        compression: gzip
+    retentionPolicy: "30d"
+
+  # Monitoring: the operator injects an exporter sidecar and this PodMonitor tells
+  # kube-prometheus-stack to scrape it.
+  monitoring:
+    enablePodMonitor: true
+
+  # Connection pooling: CNPG runs PgBouncer. The app connects to the pooler service, not
+  # to the primary - so a failover does not change the connection string.
+  # (Declared as a separate Pooler object, see the README.)
+---
+# Daily base backup + continuous WAL archiving gives PITR to the second.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pg-main-daily
+  namespace: shop
+spec:
+  schedule: "0 30 2 * * *"        # 02:30, six fields (seconds first)
+  backupOwnerReference: self
+  cluster:
+    name: pg-main
+  # Keep the backup history bounded: the object store holds the retention window.
+  immediate: true
+---
+# PgBouncer in front of the primary: transaction pooling absorbs the connection churn of
+# a rolling deployment, which a 100-connection Postgres cannot.
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: pg-main-pooler
+  namespace: shop
+spec:
+  cluster:
+    name: pg-main
+  instances: 2
+  type: rw
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      max_client_conn: "1000"
+      default_pool_size: "25"
+      # Transaction pooling breaks prepared statements; if the app uses them, switch to
+      # `session` and accept the lower connection density.
+      ignore_startup_parameters: "extra_float_digits,search_path"

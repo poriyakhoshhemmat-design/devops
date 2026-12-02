@@ -1,0 +1,123 @@
+# kube-prometheus-stack — metrics, alerting, dashboards. The biggest values file here,
+# and the one where a wrong selector silently produces "no data".
+#
+# Chart: prometheus-community/kube-prometheus-stack 66.2.1
+crds:
+  enabled: true
+
+# --- Prometheus -------------------------------------------------------------
+prometheus:
+  prometheusSpec:
+    image:
+      registry: nexus.lab.internal:5002
+      repository: prometheus/prometheus
+
+    # 15 days on local disk. Longer retention belongs in Thanos/S3, not in a bigger PVC.
+    retention: 15d
+    retentionSize: 40GB
+
+    resources:
+      requests: { cpu: 500m, memory: 2Gi }
+      limits: { cpu: "2", memory: 4Gi }
+
+    # THE two selectors that decide whether your ServiceMonitors are picked up. Leaving
+    # them on the chart defaults means Prometheus only watches monitors labelled with the
+    # release name - every monitor from another chart is ignored, silently.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+
+    # Identify this cluster in every series, so a second cluster does not silently
+    # overwrite these in a shared long-term store.
+    externalLabels:
+      cluster: lab
+      prometheus: prometheus-1
+
+    # A PVC, or the TSDB disappears with the pod. RWO + one replica: HA of the metric
+    # store is Thanos's job, not a second pod fighting over the same volume.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+
+    # Remote-write to a long-term store, if you add one. Off = local only.
+    remoteWrite: []
+
+  # Two replicas would need the same PVC twice; use sharding or Thanos instead.
+  replicas: 1
+
+# --- Alertmanager -----------------------------------------------------------
+alertmanager:
+  alertmanagerSpec:
+    replicas: 3            # gossip cluster: quorum for silence/dedupe state
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+# --- Grafana ----------------------------------------------------------------
+grafana:
+  enabled: true
+  admin:
+    # Never a literal password: the existing Secret is materialised by External Secrets.
+    existingSecret: grafana-admin
+  image:
+    registry: nexus.lab.internal:5003
+    repository: grafana/grafana
+  persistence:
+    # Dashboards come from ConfigMaps in git (sidecar); persistence is only for users
+    # who click "save" in the UI, which is the habit this setup removes.
+    enabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL     # dashboards live next to their service, not in `monitoring`
+    datasources:
+      enabled: true
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts: ["grafana.example.com"]
+    tls:
+      - secretName: grafana-tls
+        hosts: ["grafana.example.com"]
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+# --- node-exporter / kube-state-metrics -------------------------------------
+nodeExporter:
+  # Runs on every node, including control planes: node metrics are node metrics.
+  tolerations:
+    - operator: Exists
+prometheus-node-exporter:
+  hostNetwork: true
+  hostPID: true
+
+kubeStateMetrics:
+  enabled: true
+kube-state-metrics:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+
+# Default rules: keep the Kubernetes ones, drop the ones that page on things this cluster
+# does not have (no KubeScheduler if you manage it externally, etc.).
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    etcd: true
+    kubeScheduler: true
+    node: true

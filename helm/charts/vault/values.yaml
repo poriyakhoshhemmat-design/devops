@@ -1,0 +1,119 @@
+# vault — the secret store. Raft, 3 nodes, injected into pods by the agent injector.
+#
+# Chart: hashicorp/vault 0.29.1
+#
+# This deploys Vault itself. Unsealing is manual by design: auto-unseal needs a KMS, and
+# a Vault that can unseal itself without a human is a Vault whose root token is the only
+# remaining control.
+global:
+  enabled: true
+  # The injector mutates pod specs; TLS is off only inside the cluster network here.
+  tlsDisable: true
+
+server:
+  image:
+    registry: nexus.lab.internal:5002
+    repository: hashicorp/vault
+    tag: "1.18.2"
+
+  # 3 replicas is the minimum for Raft HA (quorum 2). A single replica with `ha.enabled`
+  # is not HA - it is a pod that cannot restart without a manual unseal.
+  ha:
+    enabled: true
+    replicas: 3
+    raft:
+      enabled: true
+      # Set explicitly: without it Raft nodes cannot find each other and stay uninitialised.
+      setNodeId: true
+      config: |
+        ui = true
+        listener "tcp" {
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+          tls_disable = 1
+        }
+        storage "raft" {
+          path = "/vault/data"
+        }
+        seal "shamir" {}
+        service_registration "kubernetes" {}
+        # Audit to stdout goes to the container log; file audit needs a volume that
+        # survives the pod, which auditStorage below provides for the JSON sink.
+        telemetry {
+          prometheus_retention_time = "24h"
+          disable_hostname = true
+        }
+
+  # Raft needs a PVC per replica; deleting the StatefulSet leaves the data behind.
+  dataStorage:
+    enabled: true
+    size: 10Gi
+    storageClass: local-path
+    accessMode: ReadWriteOnce
+
+  # Audit log to a volume, not stdout: a pod restart must not lose the record of who
+  # read which secret. This is the artefact a security review asks for.
+  auditStorage:
+    enabled: true
+    size: 5Gi
+
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+  # Spread across nodes; a Raft leader and its followers on one host is not HA.
+  affinity: |
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: vault
+                component: server
+
+  # Rolling updates must never take the quorum below 2.
+  disruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+
+  # Never restart a Vault pod automatically on failure: a rejoin needs an unseal, and a
+  # crash loop of sealed pods is noise, not recovery.
+  readinessProbe:
+    enabled: true
+    path: /v1/sys/health?standbyok=true&sealedcode=204&uninitcode=204&perfstandbyok=true
+  livenessProbe:
+    enabled: false
+
+  service:
+    enabled: true
+    type: ClusterIP
+
+  ui:
+    enabled: true
+    serviceType: ClusterIP
+
+injector:
+  enabled: true
+  replicas: 2
+  image:
+    registry: nexus.lab.internal:5002
+    repository: hashicorp/vault-k8s
+  agentImage:
+    registry: nexus.lab.internal:5002
+    repository: hashicorp/vault
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 128Mi }
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      labels:
+        release: kube-prometheus-stack
+
+csi:
+  # Not needed if the injector is used; enable for CSI-mounted secrets (no secret in the
+  # pod spec at all). Two mechanisms for one job is a source of "which one is it?".
+  enabled: false

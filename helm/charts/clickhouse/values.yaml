@@ -1,0 +1,36 @@
+# clickhouse — the Altinity operator. The cluster is a ClickHouseInstallation CR.
+#
+# Chart: altinity/altinity-clickhouse-operator
+image:
+  registry: nexus.lab.internal:5005
+  repository: altinity/clickhouse-operator
+  tag: "0.24.5"
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 512Mi }
+
+# The operator's own metrics (per-CH metrics come from each pod's exporter).
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+# Install the CRDs with the chart; a manual CRD apply is a step that gets forgotten and
+# then "the operator says no matches for kind ClickHouseInstallation".
+crd:
+  create: true
+
+# The operator runs a small "keeper" configuration by default: disable it, because the
+# Keeper cluster is declared in installation.yaml where it can be sized deliberately.
+keeper:
+  enabled: false
+
+# Watch all namespaces (one operator, many clusters) but do not allow it to touch
+# kube-system: the label selector is the boundary.
+watch:
+  namespaces:
+    - clickhouse
+    - analytics

@@ -1,0 +1,85 @@
+# Kafka in KRaft mode: 3 combined controller/broker nodes, one listener, one storage class.
+#
+#   kubectl apply -f kafka.yaml
+#   kubectl -n kafka get kafka
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: main
+  namespace: kafka
+spec:
+  kafka:
+    version: 3.9.0
+    # KRaft: the controller quorum lives in the same nodes at this size. At 6+ nodes,
+    # split into dedicated controllers.
+    metadataVersion: "3.9-IV0"
+    replicas: 3
+    listeners:
+      - name: internal
+        port: 9092
+        type: internal
+        tls: true
+        authentication:
+          type: tls
+    authorization:
+      # ACLs, not a trusted network: any pod can reach any service in a flat cluster.
+      type: simple
+    config:
+      # --- durability: the three settings that actually matter -------------------
+      # Acks=all + minISR=2 is what makes "the produce succeeded" mean "two brokers
+      # have it". A successful write with minISR=1 is a write that one disk loss eats.
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      unclean.leader.election.enable: false
+      # --- availability with a cost, stated -------------------------------------
+      # Keep the cluster writable when one node is down, but never lose data for it.
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      # --- housekeeping that prevents incidents ---------------------------------
+      auto.create.topics.enable: false        # a typo must fail, not create a topic
+      delete.topic.enable: true
+      log.retention.hours: 168                # 7 days; per-topic overrides in Topic CRs
+      log.segment.bytes: 1073741824
+      # Threads: 8 per broker on 4 vCPU is the usual starting point; watch request
+      # handler idle ratio before raising.
+      num.network.threads: 4
+      num.io.threads: 8
+    resources:
+      requests: { cpu: "2", memory: 8Gi }
+      limits: { cpu: "4", memory: 8Gi }
+    # The page cache does the work in Kafka; the heap only needs to manage the log.
+    jvmOptions:
+      -Xms: 4096m
+      -Xmx: 4096m
+    storage:
+      type: jbod
+      volumes:
+        - id: 0
+          type: persistent-claim
+          size: 500Gi
+          class: local-path
+          deleteClaim: false      # a broker restart must not delete its log
+    template:
+      pod:
+        # Spread brokers across nodes: two brokers on one host is one failure domain.
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+            labelSelector:
+              matchLabels:
+                strimzi.io/cluster: main
+        terminationGracePeriodSeconds: 120      # controlled shutdown flushes the log
+  zookeeper:
+    # KRaft: no ZooKeeper. A version-based switch; leave empty.
+    replicas: 0
+  entityOperator:
+    # Topic and User operators: topic config becomes a reviewed CR, not a shell command
+    # someone ran on a broker.
+    topicOperator:
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
+    userOperator:
+      resources:
+        requests: { cpu: 100m, memory: 256Mi }
