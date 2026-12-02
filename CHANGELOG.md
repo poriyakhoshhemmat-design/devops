@@ -113,13 +113,15 @@ Runbooks: leaked service-account key, regional failover.
 - The CI job called `check-groovy.py` with no argument; found by running the job's command
   locally.
 
-### Known limitation, stated
+### The policy gate was fixed, not documented around
 
-`aws/scripts/check-policies.py` applies resource-policy rules uniformly, so it reports four
-findings on files where the rule does not apply: trust policies have no `Resource` (the role is
-the resource) and a permissions boundary has no `Principal` (it applies to whoever it is
-attached to). The fix is to make the checker classify the document before applying rules; until
-then those four findings are noise, and the README says so rather than hiding it.
+`check-policies.py` applied one rule set to every document, so it reported four findings on
+files where the rule does not apply: trust policies have no `Resource` (the role is the
+resource) and a permissions boundary has no `Principal` (it applies to whoever it is attached
+to). The first version of this entry described that as a known limitation. It was fixed
+instead — the checker classifies the document (scp / trust / identity / resource) before
+applying rules — and a deliberately injected `NotAction` deny still fails it, which is the
+negative test that stops a gate from becoming decorative.
 
 ---
 

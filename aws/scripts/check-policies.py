@@ -76,11 +76,31 @@ def as_list(v) -> list:
     return v if isinstance(v, list) else [v]
 
 
-def check_document(path: str, doc: dict) -> None:
-    rel = os.path.relpath(path, ROOT)
-    # aws/policies/<family>/<file>.json  -> family tells us which rules apply
+def policy_kind(rel: str) -> str:
+    """Classify the document, because the required fields differ by type.
+
+    An SCP has no `Principal` (it applies to every principal in the account) and always has
+    a `Resource`. A **trust policy** has a `Principal` and no `Resource` — the role is the
+    resource. An **identity policy** (a permissions boundary) has a `Resource` and no
+    `Principal` — that is how it "applies to whoever it is attached to". A bucket policy
+    needs all three.
+
+    Applying one rule set to all four produces either false positives (four of them, before
+    this function existed) or, worse, a rule quietly not enforced for one class.
+    """
     parts = rel.split(os.sep)
     family = parts[2] if len(parts) > 3 else ""
+    name = os.path.basename(rel)
+    if family == "scp":
+        return "scp"
+    if family == "iam":
+        return "trust" if ("trust" in name or "oidc" in name) else "identity"
+    return "resource"
+
+
+def check_document(path: str, doc: dict) -> None:
+    rel = os.path.relpath(path, ROOT)
+    kind = policy_kind(rel)
 
     sts = statements(doc)
     if not sts:
@@ -104,7 +124,7 @@ def check_document(path: str, doc: dict) -> None:
         resources = as_list(st.get("Resource")) + as_list(st.get("NotResource"))
         if not actions:
             findings.append(f"{where}: no Action / NotAction")
-        if not resources:
+        if not resources and kind in ("scp", "identity", "resource"):
             findings.append(f"{where}: no Resource / NotResource")
 
         if effect == "Deny":
@@ -117,11 +137,11 @@ def check_document(path: str, doc: dict) -> None:
                     f"{where}: NotAction/NotResource in a Deny without an aws:RequestedRegion "
                     f"condition - it denies everything EXCEPT the listed items"
                 )
-            principal = st.get("Principal")
-            # SCPs have no Principal: they apply to every principal in the account by
-            # definition. IAM identity policies and bucket policies need one.
-            if principal is None and family != "scp":
-                findings.append(f"{where}: Deny with no Principal")
+            # A bucket/resource-policy Deny must name a Principal. An SCP applies to the
+            # whole account and an identity policy applies to its holder, so neither has
+            # one - requiring it there was the false positive this classification removed.
+            if st.get("Principal") is None and kind == "resource":
+                findings.append(f"{where}: Deny in a resource policy with no Principal")
 
         if effect == "Allow":
             if "*" in as_list(st.get("Action")) and "*" in as_list(st.get("Resource")):
@@ -139,7 +159,7 @@ def check_document(path: str, doc: dict) -> None:
                 if kv.get("aws:SecureTransport") in ("false", [ "false" ]):
                     has_tls_deny = has_tls_deny or effect == "Deny"
 
-    if family in ("s3", "bucket") and not has_tls_deny:
+    if kind == "resource" and not has_tls_deny:
         findings.append(f"{rel}: bucket policy has no Deny on aws:SecureTransport=false")
 
 

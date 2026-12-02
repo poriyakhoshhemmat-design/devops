@@ -55,12 +55,11 @@ directory has been applied to an account**. That is stated rather than implied:
 What none of that proves: that the design is right for your account, that the quotas hold,
 or that a restore works. `docs/04-data.md` ends with the only test that answers the last one.
 
-**Known limitation in the policy gate:** `check-policies.py` applies one rule set to every
-document, so a trust policy (which has a `Principal` and no `Resource`) and a permissions
-boundary (which has a `Resource` and no `Principal`) are each reported once for a missing field
-that their document type does not require. Four findings, all noise. The fix is to classify the
-document first; until then read this gate as "everything else, plus four known false
-positives".
+**The policy gate classifies the document before applying rules.** SCPs have no `Principal`,
+trust policies have no `Resource` (the role *is* the resource), a permissions boundary has no
+`Principal`. Reading them uniformly produced four false findings, which is how a gate starts
+being ignored — `check-policies.py` now branches on the document type, and a deliberately
+injected `NotAction` deny (without a region condition) still fails it.
 
 ## Order of operations (first account)
 

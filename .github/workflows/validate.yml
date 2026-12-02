@@ -112,11 +112,16 @@ jobs:
             manifests/workloads/workloads.yaml manifests/ha/ha.yaml \
             manifests/routing/services.yaml manifests/routing/ingress-canary.yaml \
             manifests/rbac/rbac.yaml manifests/netpol/netpol.yaml \
-            platform/namespaces.yaml apps/base/
+            platform/namespaces.yaml
           /tmp/kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.31.0 \
             manifests/storage/storage.yaml manifests/observability/observability.yaml \
             manifests/autoscaling/autoscaling.yaml manifests/routing/httproute.yaml \
             manifests/security/hardened.yaml
+          # apps/ is a kustomization, so it is rendered first: kubeconform cannot validate
+          # a `kind: Kustomization` object, and passing the directory made the gate fail on
+          # the kustomization file rather than on a real problem (found by this pipeline
+          # failing on its first run).
+          kubectl kustomize apps/base | /tmp/kubeconform -strict -summary -kubernetes-version 1.31.0 -
 
       - name: kubeadm config validate (the real binary, pinned)
         run: |
