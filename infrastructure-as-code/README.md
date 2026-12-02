@@ -64,7 +64,7 @@ Or from this directory: `make provision`, `make configure`, `make check`,
 **`ansible/`**
 - `roles/common` — baseline: packages, timezone, admin users + keys, sshd
   (validated before restart), ufw default-deny, fail2ban, chrony, unattended
-  security upgrades; plus `tasks/k8s-prereqs.yml` (swap off,
+  security upgrades; plus `ansible/roles/common/tasks/k8s-prereqs.yml` (swap off,
   overlay/br_netfilter, containerd `SystemdCgroup`, pinned kubelet).
 - `roles/docker` — official repo, `daemon.json` with log limits and address
   pools, compose plugin, group membership.
@@ -82,7 +82,7 @@ Or from this directory: `make provision`, `make configure`, `make check`,
   files, cross-checkable with `tofu output`.
 - **Explicit VM IDs.** Rebuilding `worker2` replaces VM 122 instead of leaving an
   orphaned disk behind.
-- **Role paths are relative.** Playbooks reference `../roles/common`, so the syntax
+- **Role paths are relative.** Playbooks reference `ansible/roles/common`, so the syntax
   gate passes from the monorepo root, from `ansible/`, and from CI without
   exporting `ANSIBLE_CONFIG`.
 - **Validation before restart.** The `sshd` template is written with
@@ -91,7 +91,7 @@ Or from this directory: `make provision`, `make configure`, `make check`,
   the first run locks you out of the host.
 - **Checksums on downloads.** `node_exporter_sha256` is pinned in role defaults; a
   mismatch fails the task.
-- **The monitoring stack is cloned, not copied.** `playbooks/monitoring.yml` clones
+- **The monitoring stack is cloned, not copied.** `ansible/playbooks/monitoring.yml` clones
   this monorepo and runs `docker compose` in `observability/prometheus-stack/`, so alert
   rules exist exactly once.
 

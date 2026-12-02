@@ -68,7 +68,7 @@ client ──443──▶ s3.lab.internal (VIP) ──▶ nginx/L4 ──▶ sil
 
 | Option | Trade-off |
 |---|---|
-| TLS terminated at nginx (config in `config/nginx-silo.conf`) | simple cert management, one place for HSTS; proxy must be redundant |
+| TLS terminated at nginx (config in `../config/nginx-silo.conf`) | simple cert management, one place for HSTS; proxy must be redundant |
 | TLS on each MinIO node + DNS round-robin | no proxy to fail, but 4 certs and clients see node names |
 | L4 load balancer | best throughput, no HTTP awareness — health checks must still be HTTP |
 

@@ -167,7 +167,7 @@ curl -H "Authorization: PVEAPIToken=automation@pve!ci=<uuid>" \
 Consequences:
 
 - the UI cannot do more than the API; scoping an API token correctly is real
-  security work, not an afterthought (`docs/06`),
+  security work, not an afterthought (`docs/06-access-and-security.md`),
 - everything you script is reproducible; everything you click is not,
 - task progress (`UPID`) and logs are queryable: `/nodes/{node}/tasks`.
 

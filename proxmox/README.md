@@ -65,13 +65,13 @@ this directory:
 
 | Aspect | Decision | Documented in |
 |---|---|---|
-| Cluster | 3 nodes, dual corosync rings, QDevice when a site has fewer than 3 | `docs/01` |
-| Guests | KVM for anything stateful or needing its own kernel; LXC for pets with a shared kernel | `docs/05` |
+| Cluster | 3 nodes, dual corosync rings, QDevice when a site has fewer than 3 | `docs/01-cluster-design.md` |
+| Guests | KVM for anything stateful or needing its own kernel; LXC for pets with a shared kernel | `docs/05-guests.md` |
 | Storage | Ceph RBD for HA + live migration, ZFS mirrors for raw speed, NAS for capacity/archives | `storage/` |
-| Network | Two bonds: VM traffic (1500) and storage/Ceph (9000); no routing on PVE itself | `docs/02` |
-| Protection | PBS on its own machine, colo → home sync, restore tested quarterly | `docs/04` |
-| Access | Realm users + groups + API tokens with scoped privileges; no root login to the UI | `docs/06` |
-| Sites | Two independent clusters joined by WireGuard + PBS sync — never stretched corosync | `docs/09` |
+| Network | Two bonds: VM traffic (1500) and storage/Ceph (9000); no routing on PVE itself | `docs/02-network-design.md` |
+| Protection | PBS on its own machine, colo → home sync, restore tested quarterly | `docs/04-backup.md` |
+| Access | Realm users + groups + API tokens with scoped privileges; no root login to the UI | `docs/06-access-and-security.md` |
+| Sites | Two independent clusters joined by WireGuard + PBS sync — never stretched corosync | `docs/09-colocation-and-selfhosting.md` |
 
 ## Configs
 

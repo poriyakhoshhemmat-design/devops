@@ -98,7 +98,7 @@ and one prefix. Long-lived keys are the exception, for tools that cannot do STS
 | SSE-S3 | MinIO's own KMS/master key | drive theft, disk decommission | KMS compromise |
 | SSE-KMS | external KMS (Vault, KES + HSM) | drive theft + key custody separation | misconfigured key policy |
 
-`config/kes-config.yaml` in this directory wires MinIO to KES so the data key never
+`../config/kes-config.yaml` in this directory wires MinIO to KES so the data key never
 sits on the storage nodes. That is the difference between "encrypted" and
 "encrypted with a custody story".
 

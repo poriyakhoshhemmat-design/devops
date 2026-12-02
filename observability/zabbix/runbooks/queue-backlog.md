@@ -116,6 +116,6 @@ Then decide:
 1. **Enable the self-monitoring template** if it was not linked (`Template App Zabbix Server`)
    — the queue item is the only early warning you get.
 2. Add an alert on `zabbix[queue] > 100 for 10m` into the same router as everything
-   else (see `docs/04-alerting-and-escalation.md`).
+   else (see `../docs/04-alerting-and-escalation.md`).
 3. Record the NVPS and GB/day in the change that fixed it. The next capacity question
    starts from those two numbers, not from guesswork.

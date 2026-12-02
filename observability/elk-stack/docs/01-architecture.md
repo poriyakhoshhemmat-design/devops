@@ -32,7 +32,7 @@ Two rules that prevent most of the surprises:
    thing.
 2. **Kibana is not the superuser.** It authenticates as `kibana_system` (a service
    account with fixed, minimal privileges). The compose file requires
-   `KIBANA_PASSWORD`, and `scripts/bootstrap.sh` sets it via the API — because setting
+   `KIBANA_PASSWORD`, and `../scripts/bootstrap.sh` sets it via the API — because setting
    the password in the environment does *not* change the built-in user's password.
 
 ## Shards, replicas, and why one node is not a cluster

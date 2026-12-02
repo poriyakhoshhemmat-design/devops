@@ -19,7 +19,7 @@ complaints become "I was writing this by hand".
 | **media type** | how a notification leaves Zabbix | webhook → Alertmanager, email, Telegram |
 | **macro** | per-host or per-template variable | `{$DISK_WARN}=85` |
 
-Everything above is API-addressable (`/api_jsonrpc.php`), which is why `scripts/api-onboard.sh`
+Everything above is API-addressable (`/api_jsonrpc.php`), which is why `../scripts/api-onboard.sh`
 can create a host, link templates and set macros without clicking.
 
 ## Item types you will actually use

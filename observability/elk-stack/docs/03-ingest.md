@@ -12,7 +12,7 @@ undocumented grok patterns that nobody dares change.
 | **Ingest pipeline (ES)** | simple, per-index processing: `set`, `rename`, `date`, `geoip`, `script` | runs inside ES on the coordinating node — free CPU-wise until it is not |
 
 The rule used here: **Filebeat ships raw, Logstash parses, ES stores.** A log format
-change is then one file in git (`config/logstash/pipeline/app.conf`), not a redeploy of
+change is then one file in git (`../config/logstash/pipeline/app.conf`), not a redeploy of
 an agent across 200 hosts. When there is no Logstash (small deployment), the same
 parsing moves into an ingest pipeline — the discipline is identical, the location is not.
 

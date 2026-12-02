@@ -99,7 +99,7 @@ unmanageable because its API version was removed is the normal shape of this fai
    cluster. Check `kubectl get pdb -A` before starting; a PDB with `minAvailable ==
    replicas` cannot be satisfied during a drain of anything it protects.
 5. **Nothing verified afterwards.** The upgrade "succeeded", and CNI/CSI/DNS are quietly
-   broken. `scripts/verify-cluster.sh` exists for this: run it after every node.
+   broken. `../scripts/verify-cluster.sh` exists for this: run it after every node.
 
 ## Rollback, honestly
 

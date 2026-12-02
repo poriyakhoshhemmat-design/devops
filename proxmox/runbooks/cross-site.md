@@ -62,7 +62,7 @@ Recovery, in this order:
 
 ## D. Preventing the next one
 
-- Document the latency rule in the cluster README (`docs/01`): if RTT > 2 ms, it is
+- Document the latency rule in the cluster README (`../docs/01-cluster-design.md`): if RTT > 2 ms, it is
   not a cluster link.
 - If a site genuinely needs HA with the other, that is a job for application-level
   replication or PBS restores, not a stretched L2 cluster.

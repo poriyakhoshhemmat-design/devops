@@ -49,3 +49,25 @@ kubernetes/kubespray/.kubespray/
 # ZAP leaves its session database next to the working directory
 **/zap.session
 **/.zap/
+
+# --- credentials, which do not care which directory they leaked from -------------
+nexus.env
+galera-secrets.cnf
+**/credentials
+**/cloud
+**/kubeconfig
+**/*.kubeconfig
+**/*.pem
+**/*.key
+!**/examples/*.key
+
+# --- etcd snapshots (large, and a snapshot in git is a cluster state in git) -----
+etcd-*.db
+**/etcd-*.db
+*.db.revision
+
+# --- local overrides and envs ----------------------------------------------------
+*.local
+**/docker-compose.override.yml
+.venv/
+venv/

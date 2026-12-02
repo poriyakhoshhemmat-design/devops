@@ -30,7 +30,7 @@ make harden --limit cp1        # or: ansible-playbook -i inventory/hosts.yml pla
 | Role | Scope | Notable behaviour |
 |---|---|---|
 | `common` | every host | packages, timezone, admin users + keys, sshd (validated before restart), ufw default-deny with SSH allowed first, fail2ban, chrony, unattended **security** upgrades (no auto-reboot on control planes) |
-| `common/tasks/k8s-prereqs.yml` | kubernetes group | swap off + fstab, overlay/br_netfilter persisted, sysctls, containerd with `SystemdCgroup`, kubelet/kubeadm/kubectl installed and **held**, kubelet left stopped |
+| `roles/common/tasks/k8s-prereqs.yml` | kubernetes group | swap off + fstab, overlay/br_netfilter persisted, sysctls, containerd with `SystemdCgroup`, kubelet/kubeadm/kubectl installed and **held**, kubelet left stopped |
 | `docker` | docker hosts | official apt repo (deb822), engine + buildx + compose plugin, `daemon.json` (local log driver 50m×3, address pools, `no-new-privileges`, metrics), group membership, daemon answers check |
 | `swarm` | swarm group | idempotent init on the first manager, `join-token -q` fetch, joins for managers and workers, node labels, cluster report |
 | `node_exporter` | all by playbook | pinned version + **sha256**, hardened systemd unit (`ProtectSystem=strict`, `NoNewPrivileges`), textfile collector, ufw allow from the scrape sources |

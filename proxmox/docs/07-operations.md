@@ -62,7 +62,7 @@ for paging. For that, add one of:
 
 This monorepo already runs Prometheus in `observability/prometheus-stack/`; the natural
 integration is `pve-exporter` plus `node_exporter`, with the PVE API token from
-`docs/06` scoped to `PVEAuditor`.
+`docs/06-access-and-security.md` scoped to `PVEAuditor`.
 
 Alert set that prevents the usual 03:00 calls:
 

@@ -8,8 +8,8 @@ on day one, because day one has 2 GB of logs and no urgency.
 
 | Object | Is | Lives in |
 |---|---|---|
-| **index template** | mappings + settings + which ILM policy | `config/templates/app-logs-template.json` |
-| **ILM policy** | what happens to indices as they age | `config/ilm/app-logs-policy.json` |
+| **index template** | mappings + settings + which ILM policy | `../config/templates/app-logs-template.json` |
+| **ILM policy** | what happens to indices as they age | `../config/ilm/app-logs-policy.json` |
 | **data stream** | one write target (`logs-app-lab`) that appends and rolls over | created by the first write |
 
 You never create indices by hand with data streams. You `POST` (or Logstash writes) to

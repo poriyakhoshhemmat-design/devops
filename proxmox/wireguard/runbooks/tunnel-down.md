@@ -90,7 +90,7 @@ ping -M "do" -s 1400 -c2 10.99.0.2     # should fail - proves the limit
 
 ## 7. Restoring service, in the right order
 
-1. Tunnel handshake ↔ `./scripts/wg-status.sh` all `ok`.
+1. Tunnel handshake ↔ `.././scripts/wg-status.sh` all `ok`.
 2. MTU ↔ the 1392 probe passes.
 3. Far-side address ↔ `ping 10.50.10.11` (or your actual address).
 4. One service ↔ far-side Prometheus `/ready`.

@@ -72,7 +72,7 @@ later attaches a broader policy: in S3 semantics, an explicit deny wins.
 | TLS to the peer site | site replication over the WireGuard link, with a real certificate on both names |
 
 The custody rule: **if the KMS is inside the silo, "encrypted" means "obfuscated".**
-`config/kes-config.yaml` points KES at an external provider for exactly this reason.
+`../config/kes-config.yaml` points KES at an external provider for exactly this reason.
 
 ## Immutability: the only real defence against deletion
 

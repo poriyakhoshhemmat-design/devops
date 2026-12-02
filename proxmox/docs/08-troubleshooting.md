@@ -60,7 +60,7 @@ too.
 | jumbo frames work node→node but not node→NAS | `ping -M do -s 8972` to each target | MTU mismatch on one path; VLAN-aware bridge inheriting 1500 |
 | guest cannot reach gateway | `bridge vlan show`, `ip -d link show vmbr0`, `tcpdump -i vmbr0 -e` | tag not allowed, firewall drop, duplicate MAC/IP |
 | intermittent loss between nodes only | `corosync-cfgtool -s`, `ip -s link` (errors/drops) | saturated ring (backup job on the management VLAN), duplex mismatch |
-| migration traffic crosses the transit link | `pvesh get /nodes/<n>/migrate` | `migration network` not set (`docs/02`) |
+| migration traffic crosses the transit link | `pvesh get /nodes/<n>/migrate` | `migration network` not set (`docs/02-network-design.md`) |
 | everything slow after a switch change | `bridge link`, `journalctl -k | grep -i mtu` | MTU, spanning tree, or storm control |
 
 ## Interface and access

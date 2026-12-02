@@ -126,7 +126,7 @@ is noise, 50% on a disk-usage percentage is a real step.
 |---|---|---|
 | alerts per night | < 2 per on-call shift | Action log, filtered by time |
 | % alerts actioned (ack in < 15 min) | > 90% | Action log "acknowledged by" |
-| unsupported items | 0 | `scripts/audit.sh` |
+| unsupported items | 0 | `../scripts/audit.sh` |
 | triggers with no events in 90 days | review and delete | trigger list, last change |
 | duplicate pages (same incident, two sources) | 0 | Alertmanager silences + this doc |
 

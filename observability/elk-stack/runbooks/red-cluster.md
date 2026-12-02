@@ -75,7 +75,7 @@ On one node, red is almost always one of these three:
 | `path.data` permissions after a volume change | log: `failed to read ... AccessDeniedException` | `chown 1000:1000` on the volume (ES runs as uid 1000) |
 
 A single node cannot "fail over". The recovery story is the **snapshot** — which is why
-`scripts/snapshot.sh` verifies shard counts and why the runbook for restore exists.
+`../scripts/snapshot.sh` verifies shard counts and why the runbook for restore exists.
 
 ## §5 After recovery
 

@@ -32,6 +32,23 @@ runbook, then the config it describes.
 
 > Prefer boring, documented, reproducible infrastructure over clever infrastructure.
 
+**Where to start, depending on why you are here:**
+
+| You are | Read | Time |
+|---|---|---|
+| reviewing this as a hiring manager | [`docs/verification.md`](docs/verification.md) → [`docs/field-notes.md`](docs/field-notes.md) → [`docs/decisions/`](docs/decisions) | 15 min |
+| on call, something is broken | [`docs/reading-paths.md`](docs/reading-paths.md#i-am-on-call-tonight-and-something-is-broken-5-min) → the runbook for your symptom | 5 min |
+| building this cluster | [`kubernetes/kubeadm/README.md`](kubernetes/kubeadm/README.md) → [`kubernetes/manifests/`](kubernetes/manifests) | 2 h |
+| checking whether a claim is real | [`docs/verification.md`](docs/verification.md) — executed / reviewed / blocked, per section | 10 min |
+
+Two pages carry most of the credibility: **`docs/verification.md`** states what was
+actually executed and what is only config review (with the exact blocker), and
+**`docs/field-notes.md`** records 11 real failures from building this — each with the gate
+that now catches it. `docs/decisions/` holds 8 decision records written the way an ADR
+should be: the rejected option is the content.
+
+The checks are not a claim: `.gitlab-ci.yml` runs them on every push.
+
 ## What's inside
 
 | Directory | What it is | Proof it holds |
@@ -47,8 +64,8 @@ runbook, then the config it describes.
 | [`object-storage/`](object-storage) — [`silo/`](object-storage/silo) | S3-compatible object storage, two sites, one namespace: object-storage concepts, erasure-set architecture and quorum maths, site topology and capacity, **site replication** vs per-bucket replication, ILM/heal/upgrades, KMS + bucket policies, application wiring, 3 runbooks. The section README compares it with MinIO/Ceph RGW/Garage/cloud S3 and states the conventions (one bucket per app, no public buckets, lifecycle from day one) | `shellcheck`, `bash -n`, JSON/YAML checks, `silo-bootstrap.sh --dry-run` |
 | [`nexus/`](nexus) | Artifact repository: proxy/hosted/group model, the exact repository inventory with group ordering as a security control, CI wiring (npm/pip/maven/docker), tasks/backup/restore, roles and content selectors, Groovy provisioning, 4 runbooks | `shellcheck`, `bash -n`, Groovy structural check (14 create calls, all guard-checked) |
 | [`devsecops/`](devsecops) | Security as gates, not a phase: the [gate ladder](devsecops/README.md) (which control catches which defect), a [reference CI pipeline](devsecops/pipeline/security-pipeline.gitlab-ci.yml) wiring secrets → SCA → SAST → build → image → SBOM+sign → DAST → policy-verify, [supply chain](devsecops/supply-chain) (syft SBOM, keyless cosign sign + attest), [Kyverno policies](devsecops/policy) (digest-pinned, signed-only, no privileged, scoped PSA), [secrets](devsecops/secrets) (gitleaks config, pre-commit, the rotation playbook) | stage/job coherence, `allow_failure` banned in security stages, signature identity pinned in every Kyverno attestor, shellcheck |
-| [`devsecops/sast/`](devsecops/sast) | Static analysis, one directory per tool: [`snyk/`](devsecops/sast/snyk) (SCA + Code + IaC, `monitor` for CVEs disclosed after the build), [`trivy/`](devsecops/sast/trivy) (deps, secrets, misconfig, images, SBOM), [`sonarqube/`](devsecops/sast/sonarqube) (real SAST + quality gate on new code); plus [`docs/findings-policy.md`](devsecops/sast/docs/findings-policy.md): severity → gate mapping, SLAs, dedupe, suppressions that expire | Trivy run live on this repo: 8 findings, 1 CRITICAL **fixed**; shellcheck, JSON/YAML, structural gate checks |
-| [`devsecops/dast/`](devsecops/dast) | Dynamic analysis: [`owasp-zap/`](devsecops/dast/owasp-zap) baseline/full/API/authenticated plans, alert thresholds, WAF reality; [`docs/authorized-testing.md`](devsecops/dast/docs/authorized-testing.md) and `scope/*.yaml` — an active scan is an attack and needs a name on it | 4-case authorisation matrix executed (1 pass, 3 refusals), plan jobs validated |
+| [`devsecops/sast/`](devsecops/sast) | Static analysis, one directory per tool: [`snyk/`](devsecops/sast/snyk) (SCA + Code + IaC, `monitor` for CVEs disclosed after the build), [`trivy/`](devsecops/sast/trivy) (deps, secrets, misconfig, images, SBOM), [`sonarqube/`](devsecops/sast/sonarqube) (real SAST + quality gate on new code); plus [`devsecops/sast/docs/findings-policy.md`](devsecops/sast/docs/findings-policy.md): severity → gate mapping, SLAs, dedupe, suppressions that expire | Trivy run live on this repo: 8 findings, 1 CRITICAL **fixed**; shellcheck, JSON/YAML, structural gate checks |
+| [`devsecops/dast/`](devsecops/dast) | Dynamic analysis: [`owasp-zap/`](devsecops/dast/owasp-zap) baseline/full/API/authenticated plans, alert thresholds, WAF reality; [`devsecops/dast/docs/authorized-testing.md`](devsecops/dast/docs/authorized-testing.md) and `scope/*.yaml` — an active scan is an attack and needs a name on it | 4-case authorisation matrix executed (1 pass, 3 refusals), plan jobs validated |
 | [`infrastructure-as-code/`](infrastructure-as-code) | Two clean halves: [`terraform/`](infrastructure-as-code/terraform) provisions Proxmox VMs, [`ansible/`](infrastructure-as-code/ansible) configures them (sshd validated before restart, ufw before enable, chrony, fail2ban, Docker, Swarm, kubeadm prep, verification) | `ansible-playbook --syntax-check` (7 playbooks), `tofu init`/`validate`/`fmt -check` |
 | [`docs/stack-matrix.md`](docs/stack-matrix.md) | What "set up" actually includes per stack — host hardening, Swarm update policies, kubeadm HA, pipeline shape, Prometheus design, Postgres/MariaDB HA | scope document / definition of done |
 
@@ -121,14 +138,13 @@ cd ../../ansible && make site && make check
 | Gate | Covers |
 |---|---|
 | `docker compose config -q` (incl. `--profile`) | observability stack, both database stacks, MaxScale profile |
-| `promtool check config` / `check rules` | scrape wiring + 41 alerting and recording rules |
-| `kustomize build` → `kubeconform -strict -kubernetes-version 1.30.0` | every rendered Kubernetes object, prod and staging |
+| `promtool check config` / `check rules` | scrape wiring + **48 rules in 6 files** (27 in `prometheus-stack`, 21 in the database cluster) — every file checked individually, counts verified rather than estimated |
+| `kustomize build` → `kubeconform -strict -kubernetes-version 1.31.0` | every rendered Kubernetes object, prod and staging |
 | `ansible-playbook --syntax-check` | 7 homelab playbooks + the k8s preflight play |
 | `tofu init -backend=false` → `validate` → `fmt -check` | Proxmox VM module and lab environment |
 | `shellcheck --severity=warning` | 54 scripts repo-wide, zero findings — including the 9 kubeadm lifecycle scripts and the etcd restore |
 | `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
-| `shellcheck` + `bash -n` | 45 scripts repo-wide (40 under `proxmox/`, `object-storage/`, `nexus/`, `devsecops/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
 | `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
 | `trivy fs` (real run) | `devsecops/sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `kubernetes/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
 | `helm template` (real charts) | `helm/`: 12 of 13 releases render against their upstream charts. It caught two real bugs: cert-manager's schema rejects `crd:` (the key is `crds`), and the cass-operator chart version is `0.68.1`, not the operator's `1.33.1`. Only `redis` is unrendered — `charts.bitnami.com` is unreachable from here |
@@ -137,18 +153,23 @@ cd ../../ansible && make site && make check
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
 | `kubeadm config validate` (real binary, v1.31.4) | all three `kubernetes/kubeadm/config/*.yaml`: init, join-control-plane, join-worker. Proved non-vacuous by feeding it a v1beta3-style `kubeletExtraArgs` map — it rejects it with the exact error the docs quote |
 | `kubeconform -strict` on `kubernetes/manifests/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
-| `zabbix/scripts/check-configs.py` | server parameters all exist in 7.0, caches above the floor, no literal DB password, agent/compose hostname consistent |
-| `elk-stack/scripts/check-configs.py` | ILM rolls over and deletes, template is a data stream with replicas 0 and a matching policy, pipeline uses ECS + `data_stream`, no 0.0.0.0 port bindings |
+| `observability/zabbix/scripts/check-configs.py` | server parameters all exist in 7.0, caches above the floor, no literal DB password, agent/compose hostname consistent |
+| `observability/elk-stack/scripts/check-configs.py` | ILM rolls over and deletes, template is a data stream with replicas 0 and a matching policy, pipeline uses ECS + `data_stream`, no 0.0.0.0 port bindings |
+| `scripts/check-refs.py` | 541 documentation references across 158 markdown files resolve. First run found **113 broken links in 64 files** — leftovers from three directory renames; the table in `docs/field-notes.md` #11 says which |
+| `.gitlab-ci.yml` | 8 jobs running the gates above on every push (references, shellcheck, YAML, the 8 python checkers, kubeadm validate, kubeconform, Helm renders, compose, `tofu`). The two needing a shared runner capability are `allow_failure` **with the reason in the file** |
+| `.pre-commit-config.yaml` | the same checks locally, plus gitleaks with `devsecops/secrets/gitleaks.toml` — a secret in a diff never reaches a commit |
 | Nexus provisioning check | `nexus/scripts/check-groovy.py`: delimiter balance via a string-aware state machine, and every `repository.create*` / `addRole` under an existence guard |
 
-**What is *not* proven here:** no container was started in the environment this
-was authored in (no registry access there), so replication streaming, Galera SST
-and the Grafana render are unverified at runtime. Every subproject README states
-this in a "Verification status" table, and the health-check scripts
-(`check_replication.sh`, `check_galera.sh`) exist precisely to prove a topology
-after `make up`. Run them first when you deploy this. Same for Proxmox: nothing
-in `proxmox/` was executed against a real cluster here — the audit script and the
-config checks are what tell you whether a cluster matches this design.
+**What is *not* proven here** is as important as what is: [`docs/verification.md`](docs/verification.md)
+lists it per section in three states — **executed**, **reviewed**, **blocked** — with the
+exact blocker named for each blocked item (`docker.elastic.co` unreachable → the ELK stack
+has never started; `charts.bitnami.com` unreachable → `redis` values were never
+schema-checked; no cluster → `kubeadm init` was validated, not run).
+
+Some tables in this repo have been wrong and were corrected by running the check rather
+than re-reading it — the alert rule count was 41 in one place and 21 in another. Where a
+number is quoted now, it came from a command; the rule-count row above is 48 because
+`promtool` says so, file by file.
 
 ## What I actually run
 

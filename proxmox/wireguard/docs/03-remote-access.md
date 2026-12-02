@@ -11,7 +11,7 @@ exposing port 22 or 8006 to the internet.
 | peer name in the comment (`# laptop-poriya`) | `wg show` is unreadable otherwise; the comment is your inventory |
 | fixed tunnel IP per peer (`10.99.0.17/32`) | firewall rules and audit logs need a stable identity |
 | `AllowedIPs = <peer>/32` on the hub | a peer may only source its own address — no lateral spoofing |
-| rotate when a device is lost, not when convenient | see `runbooks/peer-compromise.md` |
+| rotate when a device is lost, not when convenient | see `../runbooks/peer-compromise.md` |
 
 ## Split tunnel (recommended) vs full tunnel
 
@@ -86,7 +86,7 @@ shred -u laptop-poriya.conf                    # do not leave it on disk
 
 ## Phone/laptop profile template
 
-`configs/road-warrior.conf` is the split-tunnel template:
+`../configs/road-warrior.conf` is the split-tunnel template:
 
 ```ini
 [Interface]

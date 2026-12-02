@@ -85,7 +85,7 @@ What to look for:
 
 This is why a colo↔home "cluster" is the wrong design even when WireGuard works
 perfectly for management: WireGuard adds 1–3 ms plus jitter, and corosync is the
-one component that cannot absorb it. `docs/05-runbooks.md#cross-site` has the
+one component that cannot absorb it. `../runbooks/cross-site.md` has the
 recovery procedure for when someone tries anyway.
 
 ## pmxcfs in practice

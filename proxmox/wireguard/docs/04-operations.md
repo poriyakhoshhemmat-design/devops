@@ -29,8 +29,8 @@ Prometheus, if you run the `observability/prometheus-stack` from this monorepo, 
 
 | Trigger | Scope | Procedure |
 |---|---|---|
-| scheduled (yearly) | per peer | `runbooks/key-rotation.md` |
-| lost/compromised device | that peer only | `runbooks/peer-compromise.md` |
+| scheduled (yearly) | per peer | `../runbooks/key-rotation.md` |
+| lost/compromised device | that peer only | `../runbooks/peer-compromise.md` |
 | hub node reinstalled | hub key + every peer | planned window; all peer configs change |
 | admin leaves | their peers | remove blocks, confirm no handshake |
 

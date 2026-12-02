@@ -25,11 +25,11 @@ not a configuration detail.
 | User | Purpose | Where the password lives |
 |---|---|---|
 | `elastic` | superuser, **break-glass only** | `.env`, and a password manager |
-| `kibana_system` | Kibana's service account | `.env` + set via API by `scripts/bootstrap.sh` |
+| `kibana_system` | Kibana's service account | `.env` + set via API by `../scripts/bootstrap.sh` |
 | `logstash_internal` | Logstash writes to the data streams | created by `bootstrap.sh` with role `logstash_writer` |
 | `logstash_system` | Logstash's own monitoring (built in) | auto-managed |
 
-The Logstash output in `config/logstash/pipeline/app.conf` uses `elastic` so the lab
+The Logstash output in `../config/logstash/pipeline/app.conf` uses `elastic` so the lab
 works with zero setup; **production must use `logstash_internal`**, whose role grants
 only `create`/`create_doc`/`index` on the specific data streams plus ILM read. A
 Logstash that authenticates as `elastic` can delete every index in the cluster.

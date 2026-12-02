@@ -81,7 +81,7 @@ from a URL on the wrong port — is almost always a missing `X-Forwarded-Port`.
 | malicious package update (same name, new version) | yes if you pin + lockfiles + cleanup policy that keeps the pinned version | an auto-updating dependency range (`^1.x`) |
 | cache poisoning / tampered upstream | checksums stored per asset; TLS to upstreams | an upstream that signs nothing |
 | leaked deploy token | scoped roles + content selectors | a token with `nx-all` |
-| CVE in a published artifact | not really — that is a scanner's job | `ci-templates/security-scan` (Trivy), SBOM generation |
+| CVE in a published artifact | not really — that is a scanner's job | `ci-templates/templates/security-scan` (Trivy), SBOM generation |
 
 The honest division: **Nexus controls provenance and access; a scanner controls
 vulnerability; a lockfile controls reproducibility.** Do all three, and do not

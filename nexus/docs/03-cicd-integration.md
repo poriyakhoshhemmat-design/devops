@@ -141,7 +141,7 @@ docker tag  nexus.lab.internal:5000/docker-proxy/library/nginx:1.27 \
 | Rule | Why |
 |---|---|
 | always `--password-stdin` | `-p` lands in the job log and in `ps` |
-| tag by commit SHA, add `:latest` only on the default branch | reproducible deploys (see `ci-templates/docker-build`) |
+| tag by commit SHA, add `:latest` only on the default branch | reproducible deploys (see `ci-templates/templates/docker-build`) |
 | base images go through `docker-proxy` | one cache, no Hub rate limit, same bytes for every runner |
 | `docker-hosted` is append-only per tag | overwriting a tag is how a rollback deploys nothing |
 

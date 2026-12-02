@@ -138,7 +138,7 @@ registry (or in the silo), and make the file part of the release artefact set.
 
 ## CI wiring
 
-The `ci-templates/security-scan` component already runs Trivy with a failing
+The `ci-templates/templates/security-scan` component already runs Trivy with a failing
 threshold; this directory adds the tuned config and the SBOM step:
 
 ```yaml

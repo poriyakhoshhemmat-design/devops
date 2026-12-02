@@ -89,7 +89,7 @@ restore to `restore-test-*`, reindex what you need, then delete the test indices
 
 | Symptom | Cause |
 |---|---|
-| `location [...] doesn't match any of the locations specified by path.repo` | the repository path is not in `path.repo` (see `config/elasticsearch.yml`) |
+| `location [...] doesn't match any of the locations specified by path.repo` | the repository path is not in `path.repo` (see `../config/elasticsearch.yml`) |
 | `RepositoryMissingException` after a restart | the repository was registered against a volume that is no longer mounted |
 | `snapshot is IN_PROGRESS` for hours | a large first snapshot (full copy); later ones are incremental |
 | restore fails `version conflict` | the snapshot is from a newer minor than the cluster; upgrade the cluster first |

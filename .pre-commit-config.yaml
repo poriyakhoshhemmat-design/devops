@@ -1,0 +1,66 @@
+# Local gates — the same ones as CI, run before the commit instead of after it.
+#
+#   pip install pre-commit && pre-commit install
+#
+# The point is not to replace .gitlab-ci.yml; it is to catch the class of mistake that
+# should never reach a reviewer: a secret in a diff, a dead link, a script that only works
+# because of a shell option in your session.
+default_install_hook_types: [pre-commit]
+fail_fast: false
+
+repos:
+  # 1. Secrets. The repo-level rule is "keep secrets out of git"; this is the enforcement.
+  #    Uses the same config as the devsecops section so the two cannot disagree.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+        args: ["--config", "devsecops/secrets/gitleaks.toml", "--verbose"]
+
+  # 2. Shell. -S warning is the bar the READMEs quote (54 scripts, zero findings).
+  - repo: https://github.com/koalaman/shellcheck-precommit
+    rev: v0.10.0
+    hooks:
+      - id: shellcheck
+        args: ["-S", "warning"]
+
+  # 3. YAML / JSON / TOML syntax, plus the two housekeeping checks that stop a diff from
+  #    adding a merge marker or a 40 MB file.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+        exclude: ^(\.gitlab-ci\.yml|ci-templates)/
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: end-of-file-fixer
+        exclude: \.(png|jpg|svg)$
+      - id: trailing-whitespace
+        exclude: \.(md|png|jpg|svg)$
+
+  # 4. This repo's own checks. Each is the same script CI runs, so a green local hook and a
+  #    green pipeline cannot diverge.
+  - repo: local
+    hooks:
+      - id: check-refs
+        name: documentation references resolve
+        entry: python3 scripts/check-refs.py
+        language: system
+        files: \.md$
+        pass_filenames: false
+      - id: check-charts
+        name: helm values, pins and ordering
+        entry: python3 helm/scripts/check-charts.py
+        language: system
+        files: ^helm/
+        pass_filenames: false
+      - id: check-kubeadm-configs
+        name: kubeadm config validate (skipped when kubeadm is absent)
+        entry: scripts/check-kubeadm-configs.sh
+        language: script
+        files: ^kubernetes/kubeadm/config/.*\.yaml$
+        pass_filenames: false

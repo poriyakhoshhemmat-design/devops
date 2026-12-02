@@ -37,7 +37,7 @@ Path layout is preserved (a Docker registry proxy concatenates), so
 **Why one endpoint per upstream instead of a single "docker proxy":** the path layouts are
 incompatible (`docker.io/library/nginx` vs `registry.k8s.io/kube-apiserver`), and a proxy
 that rewrites paths is a proxy with a rule nobody can see in `kubectl describe pod`. Nexus
-`docs/02-repository-layout.md` has the full table; `kubernetes/kubespray`'s
+`nexus/docs/02-repository-layout.md` has the full table; `kubernetes/kubespray`'s
 `check-offline-contract.py` asserts inventory ↔ Nexus ↔ nginx agree on all of them.
 
 ## Warm the cache before you need it
@@ -98,7 +98,7 @@ file after init changes nothing.
 
 | Thing | Offline answer |
 |---|---|
-| `pkgs.k8s.io` (kubelet/kubeadm/kubectl) | Nexus raw proxy, configured as an apt source (`docs/01-preflight.md`) |
+| `pkgs.k8s.io` (kubelet/kubeadm/kubectl) | Nexus raw proxy, configured as an apt source (`../docs/01-preflight.md`) |
 | `dl.k8s.io` (binaries, `kubeadm` itself) | Nexus raw proxy; the packages are preferable |
 | a CNI YAML from GitHub | mirrored into a Nexus raw hosted repo; `kubernetes/addons` references that URL |
 | `time.nist.gov` | an internal NTP server; a drifting clock breaks tokens and TLS before anything else |

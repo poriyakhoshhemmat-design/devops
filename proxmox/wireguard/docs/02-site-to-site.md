@@ -8,7 +8,7 @@ configs next to it are the concrete files.
 | Shape | When | Cost |
 |---|---|---|
 | **Point-to-point** (2 peers) — used here | exactly two sites | simplest; adding a third site means editing both files |
-| **Hub** (1 hub, n spokes) — `configs/hub.conf` | several sites or admins, one reachable endpoint | hub is a single point for *management*, not for data |
+| **Hub** (1 hub, n spokes) — `../configs/hub.conf` | several sites or admins, one reachable endpoint | hub is a single point for *management*, not for data |
 | **Mesh** (every pair) | latency matters and every site has a public endpoint | N×(N−1)/2 peer blocks, key sprawl |
 | **Controller** (Tailscale/Headscale/NetBird) | roaming users, >~10 peers, needs SSO/ACLs | a service to run, and a dependency you did not have |
 
@@ -102,7 +102,7 @@ AllowedIPs = 10.99.0.1/32, 10.40.0.0/16
 | `/30` on `wg0` | two usable addresses, nothing to assign by accident |
 | `PersistentKeepalive` only on the NATted side | the public side has nothing to keep open; both sides keeps two streams of noise |
 | no `AllowedIPs = 0.0.0.0/0` on either | that would hijack each site's internet route |
-| `MTU = 1420` | see the arithmetic in `docs/01-concepts.md` |
+| `MTU = 1420` | see the arithmetic in `../docs/01-concepts.md` |
 | endpoint by DNS name on B | the colo has a static address; home does not, and B is the one behind NAT |
 
 ## Rollout without an outage

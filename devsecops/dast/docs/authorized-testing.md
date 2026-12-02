@@ -109,7 +109,7 @@ Abort the scan immediately if:
 - the scan account gets locked out (usually a sign the target has rate limiting,
   which the scan should have respected).
 
-`scripts/zap-scan.sh` will not retry after a 5xx burst during the passive phase: that
+`../owasp-zap/scripts/zap-scan.sh` will not retry after a 5xx burst during the passive phase: that
 pattern is a target under stress, not an unstable scan.
 
 ## 8. After the programme

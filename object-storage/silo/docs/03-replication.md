@@ -168,7 +168,7 @@ mc replicate status silo-a/pg-backups
    replicate and nothing to recover.
 2. **Replication is not backup.** It faithfully copies deletes and corruption. The
    protection against those is `object lock` + versioning + a third, offline copy
-   (see `05-security.md` and `runbooks/ransomware.md`).
+   (see `05-security.md` and `../runbooks/ransomware.md`).
 3. **Watch the lag, not the checkbox.** `mc admin replicate status` pending size is
    the only honest RPO number.
 4. **After any long split, resync.** A queue that lost its continuity cannot be

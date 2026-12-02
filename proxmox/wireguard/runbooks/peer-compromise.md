@@ -28,7 +28,7 @@ can survive until rekey (~2 min), so the firewall rule is what closes the gap.
 
 | Question | Where to look |
 |---|---|
-| Which ranges did it route to? | `AllowedIPs` of that peer in `configs/hub.conf` |
+| Which ranges did it route to? | `AllowedIPs` of that peer in `../configs/hub.conf` |
 | Which services were open to it? | `nft list ruleset` — any rule with that source |
 | What did it actually do? | `journalctl -u sshd`, PVE task log (`/var/log/pve/tasks`), PBS task log, Grafana/Prometheus access logs |
 | Did it touch backups? | PBS `snapshot list` / sync job history for unexpected deletions |
@@ -87,7 +87,7 @@ A tunnel key is rarely the only credential on a laptop:
   revoke what you cannot name.
 - Laptops: full-disk encryption, a kill switch, and split tunnel by default so a
   stolen device is not a route into production.
-- Store private keys mode 600, never in git; `./scripts/wg-audit.sh` fails the
+- Store private keys mode 600, never in git; `.././scripts/wg-audit.sh` fails the
   build if a real key is committed.
 - Time-bound admin peers where the tooling allows it (a controller), so a forgotten
   laptop stops working on its own.

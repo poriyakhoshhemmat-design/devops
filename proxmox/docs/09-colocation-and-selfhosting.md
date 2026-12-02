@@ -114,7 +114,7 @@ convenience.
 | Path | Design |
 |---|---|
 | Human access | one jump host (WireGuard endpoint) → SSH/PVE API. No direct 8006 from the internet on either site |
-| Automation | API tokens scoped to pools (`docs/06`), one token per site |
+| Automation | API tokens scoped to pools (`docs/06-access-and-security.md`), one token per site |
 | Emergency access | out-of-band (BMC/IPMI) on a separate VLAN, reachable only through the jump host; credentials in the offline store |
 | Remote hands | written procedure: what they may touch (power cycle, cable, disk swap), what they may not (login, reconfigure), and how they confirm identity |
 | Break-glass | a documented sequence to reach the jump host if the tunnel is down (provider console, BMC, or a physical visit) |

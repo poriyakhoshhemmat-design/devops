@@ -119,5 +119,5 @@ site B (home) ──────────────▶ wg0 ═════�
 | SSH/PVE API to the far site | yes, jump host only | operations convenience |
 | Prometheus scrape / remote_write | yes | one dashboard for both sites |
 | PBS sync | yes, rate limited | the offsite copy |
-| corosync / Ceph / live migration | **no** | they need sub-2 ms and no jitter (`../docs/01-cluster-design.md`) |
+| corosync / Ceph / live migration | **no** | they need sub-2 ms and no jitter (`../../docs/01-cluster-design.md`) |
 | guest application traffic | no | keep product traffic off the management tunnel |

@@ -45,7 +45,7 @@ sudo crictl exec $(sudo crictl ps -q --name etcd) etcdctl snapshot status \
 ```
 
 `snapshot status` prints hash, revision, total keys and size. A snapshot whose status
-fails is corrupt and non-zero exit; `scripts/05-etcd-snapshot.sh` fails loudly rather than
+fails is corrupt and non-zero exit; `../scripts/05-etcd-snapshot.sh` fails loudly rather than
 leaving a file with a plausible name.
 
 **Where the snapshot goes:** off the node, into `object-storage/silo`. A snapshot on
@@ -77,7 +77,7 @@ each with an **empty** `/var/lib/etcd` so they replicate from the restored membe
 their old data dir is how you end up with a cluster that "restored" but cannot elect a
 leader.
 
-`scripts/06-etcd-restore.sh` encodes exactly this, refuses to run when more than one etcd
+`../scripts/06-etcd-restore.sh` encodes exactly this, refuses to run when more than one etcd
 is reachable, and prints the rejoin commands for the rest of the control plane.
 
 ## Defrag, when the file is bigger than the data

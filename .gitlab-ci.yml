@@ -1,0 +1,197 @@
+# The pipeline that makes this repository's claims true.
+#
+# The whole argument of this repo is "every claim is backed by an executed check". Until
+# this file existed, those checks only ran when a human remembered to type them, which
+# means the argument was aspirational. Every job below is one of the gates the section
+# READMEs cite, run on every push.
+#
+# Design notes, because a CI file is also a decision:
+#
+#   * Tools are pinned by image tag, not `latest`. A pipeline that silently upgrades its
+#     own linter is a pipeline that fails on an unrelated day.
+#   * `kubeadm` is a binary, not an image: it is fetched from the release URL and cached,
+#     exactly as documented in kubernetes/kubeadm/docs/01-preflight.md.
+#   * No component self-inclusion. `ci-templates/` holds GitLab CI components, but a
+#     component must live in its own project - this repo cannot `include:` itself. The
+#     jobs below are the plain equivalent.
+#   * Jobs that need the internet (Helm chart repos) or a daemon (docker compose) are
+#     marked allow_failure with a comment, rather than deleted. A gate you cannot run in
+#     CI is still a gate; pretending it runs would be worse.
+stages:
+  - docs
+  - lint
+  - validate
+  - render
+
+variables:
+  K8S_VERSION: "1.31.0"
+  KUBEADM_VERSION: "v1.31.4"
+  PYTHON: "python3"
+
+default:
+  # Everything runs in a small image and installs what it needs: no `latest` toolchain.
+  image: python:3.12-slim
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git curl ca-certificates >/dev/null
+  retry:
+    max: 1
+    when: runner_system_failure
+  interruptible: true
+
+# ---------------------------------------------------------------- docs ----------
+docs:references:
+  stage: docs
+  script:
+    # 113 broken links were found by this the first time it ran. Prose rots silently;
+    # this is the test that keeps the renaming honest.
+    - $PYTHON scripts/check-refs.py --verbose
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------- lint ----------
+lint:shellcheck:
+  stage: lint
+  image: koalaman/shellcheck-alpine:v0.10.0
+  before_script: []
+  script:
+    - shellcheck --version
+    # -S warning is the same severity the READMEs quote. Zero findings is the bar.
+    - shellcheck -S warning $(git ls-files '*.sh')
+    - for f in $(git ls-files '*.sh'); do sh -n "$f" || { echo "syntax: $f"; exit 1; }; done
+
+lint:yaml:
+  stage: lint
+  script:
+    - pip install --quiet pyyaml==6.0.2
+    - |
+      $PYTHON - <<'PY'
+      import glob, sys, yaml
+      bad = 0
+      for f in glob.glob('**/*.yaml', recursive=True) + glob.glob('**/*.yml', recursive=True):
+          if f.startswith('.git/'):
+              continue
+          try:
+              list(yaml.safe_load_all(open(f, encoding='utf-8')))
+          except Exception as exc:
+              print(f'  FAIL {f}: {exc}')
+              bad += 1
+      print(f'  {bad} file(s) failed to parse')
+      sys.exit(1 if bad else 0)
+      PY
+
+# ------------------------------------------------------------ validate ----------
+validate:python-gates:
+  stage: validate
+  script:
+    - pip install --quiet pyyaml==6.0.2
+    # Each of these is the checker its section README points at.
+    - $PYTHON helm/scripts/check-charts.py
+    - $PYTHON kubernetes/kubespray/scripts/check-offline-contract.py
+    - $PYTHON nexus/scripts/check-groovy.py nexus/config/repos.groovy
+    - $PYTHON observability/elk-stack/scripts/check-configs.py
+    - $PYTHON observability/zabbix/scripts/check-configs.py
+    - $PYTHON devsecops/sast/scripts/check-configs.py
+    - $PYTHON devsecops/dast/scripts/check-dast-configs.py
+    - $PYTHON devsecops/scripts/check-devsecops.py
+
+validate:kubeadm-configs:
+  stage: validate
+  before_script: []
+  script:
+    # The real binary, the pinned version: this is the gate that rejects a v1beta3 field
+    # in a v1beta4 file, which a YAML linter cannot see.
+    - apt-get update -qq && apt-get install -y -qq curl >/dev/null
+    - curl -fsSL -o /usr/local/bin/kubeadm "https://dl.k8s.io/release/${KUBEADM_VERSION}/bin/linux/amd64/kubeadm"
+    - chmod +x /usr/local/bin/kubeadm && kubeadm version -o short
+    - |
+      for f in kubernetes/kubeadm/config/init-config.yaml \
+               kubernetes/kubeadm/config/join-controlplane.yaml \
+               kubernetes/kubeadm/config/join-worker.yaml; do
+        echo "== $f"; kubeadm config validate --config "$f"
+      done
+
+validate:kubeconform:
+  stage: validate
+  image:
+    name: ghcr.io/yannh/kubeconform:v0.6.7
+    entrypoint: [""]
+  before_script: []
+  script:
+    - cd kubernetes
+    # Core objects: strict schema for the pinned Kubernetes version.
+    - kubeconform -strict -summary -kubernetes-version "$K8S_VERSION" -output text \
+        manifests/workloads/workloads.yaml manifests/ha/ha.yaml \
+        manifests/routing/services.yaml manifests/routing/ingress-canary.yaml \
+        manifests/rbac/rbac.yaml manifests/netpol/netpol.yaml \
+        platform/namespaces.yaml apps/base/
+    # CRD objects: no public schema, so shape only - stated, not hidden.
+    - kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version "$K8S_VERSION" \
+        manifests/storage/storage.yaml manifests/observability/observability.yaml \
+        manifests/autoscaling/autoscaling.yaml manifests/routing/httproute.yaml \
+        manifests/security/hardened.yaml
+
+# -------------------------------------------------------------- render ----------
+render:helm:
+  stage: render
+  image:
+    name: alpine/helm:3.16.3
+    entrypoint: [""]
+  before_script: []
+  script:
+    - helm version --short
+    - |
+      set -e
+      helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/null
+      helm repo add jetstack https://charts.jetstack.io >/dev/null
+      helm repo add external-secrets https://charts.external-secrets.io >/dev/null
+      helm repo add grafana https://grafana.github.io/helm-charts >/dev/null
+      helm repo add argo https://argoproj.github.io/argo-helm >/dev/null
+      helm repo update >/dev/null
+      cd helm
+      for pair in "ingress-nginx/ingress-nginx 4.12.1 charts/ingress-nginx/values.yaml" \
+                  "jetstack/cert-manager v1.16.3 charts/cert-manager/values.yaml" \
+                  "external-secrets/external-secrets 0.12.1 charts/external-secrets/values.yaml" \
+                  "grafana/loki 6.24.0 charts/loki/values.yaml" \
+                  "argo/argo-cd 7.7.11 charts/argocd/values.yaml"; do
+        set -- $pair
+        printf '%-42s' "$1 $2"
+        helm template ci "$1" --version "$2" -f "$3" -f environments/prod/values.yaml >/dev/null \
+          && echo RENDERED || { echo FAILED; exit 1; }
+      done
+  # The remaining charts' repositories are not always reachable from a shared runner
+  # (bitnami rate-limits, cnpg/strimzi/altinity are intermittent). They are rendered
+  # locally and documented in helm/README.md; a red build on someone else's network
+  # teaches the team to ignore CI.
+  allow_failure: true
+
+render:compose:
+  stage: render
+  image: docker:27-cli
+  services:
+    - docker:27-dind
+  before_script: []
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY" || true
+    - |
+      for f in $(git ls-files '**/docker-compose.yml' 'docker-compose.yml' \
+                        '**/docker-compose.yaml' 'docker-compose.yaml'); do
+        printf '%-52s' "$f"
+        docker compose -f "$f" config >/dev/null && echo ok
+      done
+  # dind is not available on every runner; the compose syntax was verified locally and
+  # the section READMEs state which stacks were actually started.
+  allow_failure: true
+
+render:terraform:
+  stage: render
+  image:
+    name: ghcr.io/opentofu/opentofu:1.8.1
+    entrypoint: [""]
+  before_script: []
+  script:
+    - tofu version
+    - |
+      cd infrastructure-as-code/terraform
+      tofu init -backend=false -input=false >/dev/null
+      tofu validate

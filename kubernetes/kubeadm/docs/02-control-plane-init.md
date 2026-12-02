@@ -123,4 +123,4 @@ rotating the CA. Treat it as root:
 | `[ERROR FileAvailable--etc-kubernetes-manifests-kube-apiserver.yaml]` | same: reset, or `--skip-phases` if deliberately rebuilding |
 | init succeeds, `kubectl` says `connection refused` | `KUBECONFIG` not exported, or the VIP has no owner yet |
 
-Full set in `docs/09-troubleshooting.md`.
+Full set in `../docs/09-troubleshooting.md`.

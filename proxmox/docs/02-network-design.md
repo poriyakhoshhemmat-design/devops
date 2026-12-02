@@ -164,7 +164,7 @@ sdn reload            # after editing /etc/pve/sdn/*.cfg
 ```
 
 The trap: VXLAN/EVPN gives you "one L2 across sites", which people then use to
-cluster Proxmox across those sites. Don't — see `docs/05-runbooks.md#cross-site`.
+cluster Proxmox across those sites. Don't — see `../runbooks/cross-site.md`.
 EVPN is for *guest* networks, not for corosync.
 
 ## Ceph networks

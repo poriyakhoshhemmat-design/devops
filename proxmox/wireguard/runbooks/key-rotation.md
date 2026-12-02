@@ -57,7 +57,7 @@ done
 ```
 
 If more than two peers exist, this is the moment to reconsider a controller
-(Headscale/Tailscale) — see `docs/04-operations.md`.
+(Headscale/Tailscale) — see `../docs/04-operations.md`.
 
 ## C. Suspected compromise
 
@@ -72,7 +72,7 @@ than you can send emails.
 - [ ] Access to the far side does not depend on the tunnel you are breaking
       (physical console, BMC, or a second path).
 - [ ] Other peers are either unaffected (scope A) or explicitly scheduled (scope B).
-- [ ] New keys are mode 600 and not in git (`./scripts/wg-audit.sh` checks).
+- [ ] New keys are mode 600 and not in git (`.././scripts/wg-audit.sh` checks).
 - [ ] Old keys are shredded after a successful window: `shred -u <old>.key`.
 
 ## After the window

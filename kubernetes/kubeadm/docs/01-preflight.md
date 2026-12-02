@@ -105,7 +105,7 @@ networking bug because the kubelet stops registering.
 
 ## The script
 
-`scripts/00-preflight.sh` runs all of the above idempotently and prints a table. It exits
+`../scripts/00-preflight.sh` runs all of the above idempotently and prints a table. It exits
 non-zero on anything that would make init fail — including "containerd is running but its
 SystemdCgroup does not match the kubelet config", which kubeadm does not check and which
 produces pods that start and immediately die.

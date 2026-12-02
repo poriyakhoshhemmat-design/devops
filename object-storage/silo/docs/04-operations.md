@@ -52,7 +52,7 @@ mc admin info silo-a                    # drive states: ok / offline / healing
 
 | Situation | Expected | Procedure |
 |---|---|---|
-| one drive offline | no client impact, heal starts | `runbooks/drive-failure.md` |
+| one drive offline | no client impact, heal starts | `../runbooks/drive-failure.md` |
 | node offline | writes continue (6/8 per set) | bring the node back; heal runs on return |
 | two nodes offline | affected sets read-only | bring one back **first**, then the other; do not restart others |
 | drive replaced with a blank disk | heal rebuilds from parity | format the new drive, mount it, `mc admin heal` picks it up |
@@ -101,7 +101,7 @@ bearer token (`mc admin prometheus generate silo-a`). The
 `observability/prometheus-stack/` in this monorepo already has a Prometheus and Alertmanager;
 add the scrape and two rules (capacity, replication lag) rather than a new stack.
 
-`scripts/silo-audit.sh` prints all six in one read-only report, and exits non-zero
+`../scripts/silo-audit.sh` prints all six in one read-only report, and exits non-zero
 if any of them is outside its threshold — usable from cron or a blackbox probe.
 
 ## Configuration backup (the part that is not in the objects)
@@ -128,7 +128,7 @@ guess.
 | resync | after the drill, `mc admin replicate resync start` | status returns to `Completed`, pending size 0 |
 | ransomware | upload a test bucket, delete it with versions | object lock prevents it; restore path from versioning works |
 
-Record each drill's duration in `runbooks/site-loss.md` (append-only table). The
+Record each drill's duration in `../runbooks/site-loss.md` (append-only table). The
 number you quote in an incident should come from a drill, not from hope.
 
 ## Housekeeping

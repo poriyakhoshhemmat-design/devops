@@ -109,7 +109,7 @@ Two rules: **discovery first**, API second.
    group with the right template. This is why `ZBX_HOSTMETADATA` is set in the compose.
 
 For the rest (a vendor API, an IPAM export, a spreadsheet someone maintains), use
-`scripts/api-onboard.sh` — it is idempotent, so running it twice is not an incident.
+`../scripts/api-onboard.sh` — it is idempotent, so running it twice is not an incident.
 
 ```bash
 ./scripts/api-onboard.sh --host sw-core-01 --ip 10.40.0.1 --group "Network/Core" \

@@ -26,7 +26,7 @@ is stable: `cp1` is always `10.10.10.11`, no matter how many times it is rebuilt
 | Container engine | **Ansible** — `ansible/roles/docker` | `ansible/playbooks/docker.yml` |
 | Swarm membership | **Ansible** — `ansible/roles/swarm` | `ansible/playbooks/swarm.yml` |
 | Kubernetes node prep | **Ansible** — `ansible/roles/common/tasks/k8s-prereqs.yml` | `ansible/playbooks/k8s-prep.yml` |
-| Cluster bootstrap + workloads | `kubernetes` (kubeadm, kustomize) | `kubernetes/bootstrap`, CI |
+| Cluster bootstrap + workloads | `kubernetes` (kubeadm, kustomize) | `kubernetes/kubeadm`, CI |
 | Monitoring agent | **Ansible** — `ansible/roles/node_exporter` | `ansible/playbooks/monitoring.yml` |
 | Monitoring stack | `observability/prometheus-stack` (in this monorepo) | cloned and composed by `ansible/playbooks/monitoring.yml` |
 
@@ -62,7 +62,7 @@ policy.
 2. `ansible/playbooks/harden.yml` — firewall and SSH policy before anything else runs.
 3. `ansible/playbooks/docker.yml` — engine on every container host.
 4. `ansible/playbooks/k8s-prep.yml` — kernel, containerd, kubelet (held, stopped).
-5. `kubernetes/bootstrap/01-init-control-plane.sh` on `cp1`, then joins.
+5. `kubernetes/kubeadm/scripts/01-init-control-plane.sh` on `cp1`, then joins.
 6. `kubernetes` addons (ingress, cert-manager, metrics-server, monitoring).
 7. `ansible/playbooks/swarm.yml` — independent of Kubernetes; either or both.
 8. `ansible/playbooks/monitoring.yml` — the stack that watches the rest.

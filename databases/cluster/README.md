@@ -12,8 +12,8 @@ died, what exactly do I type, in what order, and what will it cost?"*
 | Area | PostgreSQL | MariaDB / Galera |
 |---|---|---|
 | Topology | primary + streaming standby (`pg_basebackup -R`), optional Patroni for automatic failover | 3 nodes, multi-master, `mariabackup` SST, MaxScale/HAProxy in front |
-| Bootstrap | `scripts/replica-bootstrap.sh` (idempotent, waits for primary, writes `standby.signal`) | `--wsrep-new-cluster` on node 0, then join, with quorum rules documented |
-| Health check | `scripts/check_replication.sh` — state, lag bytes, inactive slots | `scripts/check_galera.sh` — cluster status/size, queue, flow control, cert failures, node state |
+| Bootstrap | `postgres/scripts/replica-bootstrap.sh` (idempotent, waits for primary, writes `standby.signal`) | `--wsrep-new-cluster` on node 0, then join, with quorum rules documented |
+| Health check | `postgres/scripts/check_replication.sh` — state, lag bytes, inactive slots | `mariadb/scripts/check_galera.sh` — cluster status/size, queue, flow control, cert failures, node state |
 | Alerts | 12 rules: replica gone, lag, WAL dir growth, connections, deadlocks, idle-in-txn, autovacuum starvation, stale backup | 9 rules: not-Synced, size degraded, quorum lost, flow control, recv queue, cert failures, connections, slow queries |
 | Restore | logical drill + pgBackRest physical + PITR recipe | logical drill + mariabackup physical + binlog PITR |
 | Failover | [`../runbooks/postgres-failover.md`](../runbooks/postgres-failover.md) — planned and unplanned, including why you never just restart the old primary | [`../runbooks/galera-node-recovery.md`](../runbooks/galera-node-recovery.md) — IST vs SST vs bootstrap, and the "most advanced node" rule |
