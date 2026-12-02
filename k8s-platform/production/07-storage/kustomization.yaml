@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# StorageClass and VolumeSnapshotClass are cluster-scoped; the PVC and snapshot are
+# namespaced. Applying this twice is safe (all objects are declarative).
+namespace: shop
+
+resources:
+  - storage.yaml

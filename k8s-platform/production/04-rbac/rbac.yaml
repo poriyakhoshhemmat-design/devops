@@ -1,0 +1,142 @@
+# Namespaced RBAC: workloads and the CI pipeline. Every grant here is the minimum that
+# makes the thing work, and each has a comment saying what it deliberately excludes.
+---
+# The API's identity. It does not talk to the Kubernetes API at all - the SA exists so
+# the pod is not `default` and so a future "read my own ConfigMap" grant has an identity
+# to attach to.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shop-api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+# No token mounted: an unused token is a credential every RCE gets for free.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shop-api-config-reader
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+rules:
+  # resourceNames narrows the grant to ONE object. Without it this is "read every
+  # ConfigMap in the namespace", which is how a config reader becomes a secrets reader
+  # after someone stores a token in a ConfigMap.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["shop-api-config"]
+    verbs: ["get"]
+  # Deliberately absent: secrets. A workload receives its secret through a mounted file
+  # or env var, not through the API. Also absent: pods, events, endpoints.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shop-api-config-reader
+  namespace: shop
+subjects:
+  - kind: ServiceAccount
+    name: shop-api
+    namespace: shop
+roleRef:
+  kind: Role
+  name: shop-api-config-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+# --- CI deployer ---------------------------------------------------------------------
+# Used by GitLab CI (ci-templates/deploy-k8s) with a bound, 1h token. Namespace-scoped:
+# a compromised pipeline token cannot touch another namespace or the cluster.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shop-api-deployer
+  namespace: shop
+  labels:
+    app.kubernetes.io/component: ci
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+  namespace: shop
+  labels:
+    app.kubernetes.io/component: ci
+rules:
+  # Read: what the deploy needs to diff and to wait for convergence.
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "configmaps", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  # Write: apply a new image and roll it. Note "patch", not "create/update rolebindings".
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch", "update"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete"]
+  # `patch` on deployments above also covers the rollback path (deploy-k8s runs
+  # `kubectl rollout undo` on failure), which is why there is no separate rule.
+  # Deliberately absent: secrets, pods/exec, roles, rolebindings, serviceaccounts,
+  # namespaces, nodes, and anything cluster-scoped. A deployer that can create a
+  # RoleBinding can escalate itself to cluster-admin.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer
+  namespace: shop
+subjects:
+  - kind: ServiceAccount
+    name: shop-api-deployer
+    namespace: shop
+roleRef:
+  kind: Role
+  name: deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+# --- log shipper ---------------------------------------------------------------------
+# A DaemonSet that enriches log lines with pod metadata needs the pod list, nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: node-log-shipper
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: node-log-shipper
+automountServiceAccountToken: true     # it genuinely needs an API token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-log-shipper
+  labels:
+    app.kubernetes.io/name: node-log-shipper
+rules:
+  # Cluster-wide because a DaemonSet watches pods on every node. read-only.
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "nodes"]
+    verbs: ["get", "list", "watch"]
+  # Deliberately absent: pods/log (it reads /var/log from the host, not the API),
+  # secrets, and every write verb.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: node-log-shipper
+subjects:
+  - kind: ServiceAccount
+    name: node-log-shipper
+    namespace: shop
+roleRef:
+  kind: ClusterRole
+  name: node-log-shipper
+  apiGroup: rbac.authorization.k8s.io

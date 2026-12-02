@@ -1,0 +1,144 @@
+# Scrape config + SLO rules. Both are CRDs from kube-prometheus-stack: the comment at
+# the top of each says what happens without the operator (nothing - they are inert).
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: shop-api
+  namespace: shop
+  labels:
+    # The Prometheus resource selects ServiceMonitors by label; without this one it
+    # exists but is never picked up. This is the #1 "monitoring does not work" cause.
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: shop-api
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shop-api
+  endpoints:
+    - port: http            # named port on the Service, not a number
+      path: /metrics
+      # 30s: the default 15s doubles storage for no diagnostic gain at this scale;
+      # 60s makes short spikes invisible. 30s is the compromise every SRE argues about.
+      interval: 30s
+      scrapeTimeout: 10s
+      # Drop the high-cardinality labels before they are stored, not after.
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: "go_gc_duration_seconds.*|go_memstats_.*|process_open_fds"
+          action: drop
+---
+# Recording rules first: the burn-rate expressions are unreadable inline, and computing
+# them once means a dashboard and an alert can never disagree.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: shop-api-slo
+  namespace: shop
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: shop-api
+spec:
+  groups:
+    - name: shop-api.slo.recording
+      interval: 30s
+      rules:
+        # Error ratio over three windows. `5m` catches a hard outage, `1h`/`6h`/`3d`
+        # feed the multi-window burn-rate alerts below.
+        - record: shop:request_error_ratio:rate5m
+          expr: |
+            sum(rate(http_requests_total{job="shop-api",code=~"5.."}[5m]))
+              /
+            sum(rate(http_requests_total{job="shop-api"}[5m]))
+        - record: shop:request_error_ratio:rate1h
+          expr: |
+            sum(rate(http_requests_total{job="shop-api",code=~"5.."}[1h]))
+              /
+            sum(rate(http_requests_total{job="shop-api"}[1h]))
+        - record: shop:request_error_ratio:rate6h
+          expr: |
+            sum(rate(http_requests_total{job="shop-api",code=~"5.."}[6h]))
+              /
+            sum(rate(http_requests_total{job="shop-api"}[6h]))
+        - record: shop:request_error_ratio:rate3d
+          expr: |
+            sum(rate(http_requests_total{job="shop-api",code=~"5.."}[3d]))
+              /
+            sum(rate(http_requests_total{job="shop-api"}[3d]))
+        # Latency SLO: proportion of requests faster than 300ms.
+        - record: shop:request_latency_ok:rate5m
+          expr: |
+            sum(rate(http_request_duration_seconds_bucket{job="shop-api",le="0.3"}[5m]))
+              /
+            sum(rate(http_request_duration_seconds_count{job="shop-api"}[5m]))
+
+    - name: shop-api.slo.alerts
+      rules:
+        # Availability SLO: 99.5% → error budget 0.5%.
+        # Burn rate 14.4x over 1h burns 2% of the monthly budget in one hour.
+        - alert: ShopApiErrorBudgetBurnFast
+          expr: |
+            (shop:request_error_ratio:rate1h > (14.4 * 0.005))
+              and
+            (shop:request_error_ratio:rate5m > (14.4 * 0.005))
+          for: 2m
+          labels:
+            severity: critical
+            service: shop-api
+            slo: availability
+          annotations:
+            summary: "shop-api is burning its error budget 14x too fast"
+            description: >-
+              1h error ratio {{ $value | humanizePercentage }} (budget 0.5%/month).
+              At this rate the month's budget is gone in ~2 days.
+            runbook_url: "https://github.com/poriyakhoshhemmat-design/devops/blob/main/k8s-platform/docs/runbooks/first-responder.md"
+
+        # 6h window: slower burn, still unsustainable. Ticket-or-page depending on team.
+        - alert: ShopApiErrorBudgetBurnSlow
+          expr: |
+            (shop:request_error_ratio:rate6h > (6 * 0.005))
+              and
+            (shop:request_error_ratio:rate1h > (6 * 0.005))
+          for: 15m
+          labels:
+            severity: warning
+            service: shop-api
+            slo: availability
+          annotations:
+            summary: "shop-api error budget is draining faster than sustainable"
+            description: >-
+              6h error ratio {{ $value | humanizePercentage }}.
+            runbook_url: "https://github.com/poriyakhoshhemmat-design/devops/blob/main/k8s-platform/docs/runbooks/first-responder.md"
+
+        # Latency SLO: 95% of requests under 300ms.
+        - alert: ShopApiLatencySLOBreach
+          expr: shop:request_latency_ok:rate5m < 0.95
+          for: 10m
+          labels:
+            severity: warning
+            service: shop-api
+            slo: latency
+          annotations:
+            summary: "shop-api: less than 95% of requests are under 300ms"
+            description: >-
+              Current proportion within SLO: {{ $value | humanizePercentage }}.
+              Check database latency first (databases/cluster/postgres), then the
+              ingress upstream timeout.
+            runbook_url: "https://github.com/poriyakhoshhemmat-design/devops/blob/main/k8s-platform/docs/runbooks/first-responder.md"
+
+        # Saturation as a CAUSE, not a page: the pod is doing its job.
+        - alert: ShopApiReplicasBelowDesired
+          expr: |
+            kube_deployment_status_replicas_available{deployment="shop-api",namespace="shop"}
+              <
+            kube_deployment_spec_replicas{deployment="shop-api",namespace="shop"}
+          for: 10m
+          labels:
+            severity: warning
+            service: shop-api
+          annotations:
+            summary: "shop-api has fewer available replicas than desired"
+            description: >-
+              A rollout is stuck, a node is full, or the PDB is blocking eviction.
+              kubectl -n shop describe deploy shop-api
+            runbook_url: "https://github.com/poriyakhoshhemmat-design/devops/blob/main/k8s-platform/docs/runbooks/node-drain.md"

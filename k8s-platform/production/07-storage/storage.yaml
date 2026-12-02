@@ -1,0 +1,69 @@
+# StorageClass, a standalone PVC, and a snapshot. The parameters are what make a
+# cluster's default volume behave predictably.
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-path
+  annotations:
+    # Exactly one StorageClass should be the default, or a PVC with no class picks
+    # arbitrarily. This is the only default in this repo.
+    storageclass.kubernetes.io/is-default-class: "true"
+# local-path-provisioner ships with k3s/Rancher; for a kubeadm cluster use a CSI driver
+# (Longhorn, OpenEBS, or the cloud's) and keep everything else identical.
+provisioner: rancher.io/local-path
+# THE setting for local/zonal volumes: provision on the node the pod runs on. With
+# `Immediate` the volume can be created on a node where the pod can never schedule.
+volumeBindingMode: WaitForFirstConsumer
+# Growing is allowed; shrinking is impossible (the API rejects it, and the only path back
+# is a new PVC and a copy).
+allowVolumeExpansion: true
+# Old volumes end up `Released` and unusable; `Retain` keeps the data for a human to
+# inspect, `Delete` reclaims the disk. Retain is right until you have backups you trust.
+reclaimPolicy: Retain
+---
+# A standalone PVC for a single-replica component (a cache, a queue, a cron working dir).
+# Anything with more than one replica should use volumeClaimTemplates instead, so each
+# pod gets its own volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shop-cache-single
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-cache
+spec:
+  accessModes:
+    # RWO = one node at a time. Not "one pod": two pods on the SAME node can both mount
+    # it. Multi-Attach only appears when the second pod lands on another node.
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      # The request is a scheduling constraint, not a limit. A 100Gi request on a node
+      # with 50Gi free is a Pending PVC forever.
+      storage: 8Gi
+---
+# Snapshot class + snapshot. Both are CRDs from external-snapshotter (shipped by the
+# CSIDriver). A snapshot is crash-consistent per volume, NOT application-consistent:
+# quiesce the database first, or use its own backup tool (see databases/).
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: csi-snapclass
+  annotations:
+    snapshot.storage.kubernetes.io/is-default-class: "true"
+driver: hostpath.csi.k8s.io
+deletionPolicy: Retain      # Delete removes the snapshot when the object is deleted: never the default
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: shop-cache-single-2026-12-02
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-cache
+spec:
+  volumeSnapshotClassName: csi-snapclass
+  source:
+    persistentVolumeClaimName: shop-cache-single

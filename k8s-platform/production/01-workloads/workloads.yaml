@@ -1,0 +1,361 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    # Pod Security Admission, enforced from the start. `restricted` is the profile that
+    # actually means something: no privilege escalation, non-root, seccomp, no
+    # hostPath/hostNetwork. Retrofitting it onto a running namespace rejects every new
+    # pod, which is why the label goes on at creation, not after the incident.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+    app.kubernetes.io/part-of: shop
+---
+# Production Deployment. The comments are the deliverable: this is the set of fields a
+# `kubectl create deployment` does not give you.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: shop
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  # A rollout must not drop below the PDB (minAvailable: 2). maxSurge 1 / maxUnavailable 0
+  # means "add one, wait until Ready, then remove one".
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  # Ready-for-10s before the pod counts. Without it a crash-looping pod can be counted
+  # as a successful rollout.
+  minReadySeconds: 10
+  # Fail loudly: a rollout stuck on an image pull should surface as a failed deploy
+  # instead of "Progressing" for three days.
+  progressDeadlineSeconds: 600
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shop-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shop-api
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: shop
+      annotations:
+        # Roll the pods when config changes. A ConfigMap update alone does not restart
+        # anything - this checksum is what makes "config in git" actually deploy.
+        checksum/config: "REPLACE_AT_DEPLOY_SHA256"
+    spec:
+      serviceAccountName: shop-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Spread across nodes AND zones. `ScheduleAnyway` (not DoNotSchedule) keeps the
+      # deployment schedulable on a 2-node lab while still preferring spread.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: shop-api
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: shop-api
+      containers:
+        - name: api
+          image: ghcr.io/example/shop-api:1.4.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: shop-api-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-api-db
+                  key: password
+          resources:
+            # Requests are what the scheduler reserves; limits are what the kernel
+            # enforces. Limits == requests = Guaranteed QoS, which is right for a
+            # latency-sensitive API and wrong for a batch worker.
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # startupProbe: give a slow boot up to 60s WITHOUT relaxing liveness.
+          # failureThreshold x periodSeconds = 30 x 2s.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+            successThreshold: 1
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          # Shutdown: the endpoint is removed, in-flight requests finish, then exit.
+          # terminationGracePeriodSeconds must exceed the app's own drain time.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      terminationGracePeriodSeconds: 40
+      volumes:
+        # readOnlyRootFilesystem needs somewhere writable for temp files.
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+# StatefulSet: stable identity + a volume per pod. Used for anything that cares which
+# replica it is (cache shard, database member, quorum node).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shop-cache
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-cache
+    app.kubernetes.io/part-of: shop
+spec:
+  serviceName: shop-cache-headless
+  # Parallel: members do not need to start in order. For a database quorum use the
+  # default (OrderedReady) so member 0 bootstraps before 1 and 2 join.
+  podManagementPolicy: Parallel
+  replicas: 3
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shop-cache
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shop-cache
+        app.kubernetes.io/part-of: shop
+    spec:
+      serviceAccountName: shop-cache
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10002
+        fsGroup: 10002
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: cache
+          image: ghcr.io/example/shop-cache:2.1.0
+          ports:
+            - name: client
+              containerPort: 6379
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            tcpSocket: { port: client }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: client }
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  # One PVC per replica: shop-cache-data-shop-cache-0, -1, -2. Deleting the
+  # StatefulSet does NOT delete these (by design) - clean them up deliberately.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 8Gi
+---
+# DaemonSet: one pod per node. The tolerations matter more than the image: without
+# them it skips every tainted node (control plane, dedicated GPU, the one you care about).
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-log-shipper
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: node-log-shipper
+    app.kubernetes.io/part-of: shop
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: node-log-shipper
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never restart the log shipper on every node at once.
+      maxUnavailable: 10%
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: node-log-shipper
+    spec:
+      serviceAccountName: node-log-shipper
+      priorityClassName: system-node-critical
+      # Run on control-plane nodes too, and on anything tainted NoSchedule.
+      tolerations:
+        - operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: shipper
+          image: ghcr.io/example/log-shipper:1.9.0
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10003
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+      volumes:
+        - name: varlog
+          hostPath:
+            path: /var/log
+            type: Directory
+---
+# Migration Job: runs once per release, can fail without taking the deploy with it, and
+# its logs outlive the rollout. Not an initContainer (would run per replica) and not a
+# Helm hook (would run again on every `helm upgrade` that changes nothing).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: shop-api-migrate-1-4-2
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+    app.kubernetes.io/component: migration
+spec:
+  # One attempt: a migration that fails must be looked at, not retried into a worse state.
+  backoffLimit: 0
+  # Hard stop: a hung migration must not hold the release open forever.
+  activeDeadlineSeconds: 600
+  # Delete the pods 10 minutes after completion so `kubectl get pods` stays readable.
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: shop-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: ghcr.io/example/shop-api:1.4.2
+          command: ["/app/migrate", "--to", "1.4.2"]
+          envFrom:
+            - configMapRef:
+                name: shop-api-config
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+# Backup CronJob. The fields that matter are the ones that stop a slow backup from
+# overlapping the next one, and the one that stops a burst of catch-up runs after a
+# control-plane outage.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: shop-db-backup
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-db-backup
+    app.kubernetes.io/part-of: shop
+spec:
+  schedule: "0 2 * * *"
+  timeZone: "Asia/Tehran"
+  concurrencyPolicy: Forbid
+  suspend: false
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # If the controller was down at 02:00, do not start a run more than 10 minutes late
+  # (and never fire several catch-up runs).
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: shop-db-backup
+          containers:
+            - name: dump
+              image: ghcr.io/example/db-tools:16
+              command: ["/bin/sh", "-c", "/scripts/backup.sh && /scripts/upload.sh"]
+              env:
+                - name: S3_ENDPOINT
+                  value: https://silo.lab.internal:9000
+                - name: S3_BUCKET
+                  value: db-dumps
+                - name: S3_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: shop-backup-s3
+                      key: access-key
+                - name: S3_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: shop-backup-s3
+                      key: secret-key
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { cpu: "1", memory: 1Gi }
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 10004
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }

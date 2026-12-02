@@ -1,0 +1,90 @@
+# Three Service shapes. The differences are not cosmetic: each one changes DNS and
+# load-balancing behaviour.
+---
+# 1. ClusterIP: the normal case. A stable VIP in front of the pod endpoints.
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+spec:
+  type: ClusterIP
+  # internalTrafficPolicy: Cluster spreads across all nodes' endpoints.
+  # Local keeps traffic on the node (lower latency, but a pod with no local endpoint
+  # gets a connection refused instead of a routed request).
+  internalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: shop-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http      # named port: the Service keeps working when the container port number changes
+      protocol: TCP
+---
+# 2. Headless: no VIP, DNS returns pod IPs. Required by StatefulSets, whose pods need
+# stable per-pod DNS (shop-cache-0.shop-cache-headless.shop...).
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-cache-headless
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-cache
+spec:
+  clusterIP: None
+  # publishNotReadyAddresses is what lets a quorum bootstrap: member 0 must be able to
+  # resolve member 1 before either is Ready. It is also why you do not put this on a
+  # normal service - clients would route to pods that cannot serve yet.
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: shop-cache
+  ports:
+    - name: client
+      port: 6379
+      targetPort: client
+---
+# 3. Sticky sessions: only for an app whose state lives in the pod. Harmful otherwise -
+# clients pin to a pod that a rolling update is about to kill.
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-legacy-ui
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-legacy-ui
+  annotations:
+    # Say WHY it is sticky, so nobody copies it "because it fixed a bug once".
+    platform.example.com/sticky-reason: "in-memory session store; migrate to redis to remove"
+spec:
+  type: ClusterIP
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      # 3 hours: long enough to be useful, short enough that a dead pod's clients move.
+      timeoutSeconds: 10800
+  selector:
+    app.kubernetes.io/name: shop-legacy-ui
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# 4. ExternalName: a managed database or an out-of-cluster service, reached by the same
+# name the app already uses. Note the caveat in the README: this is a CNAME, so the
+# client's resolver matters.
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-db
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-db
+spec:
+  type: ExternalName
+  externalName: db-primary.shop.svc.example.internal
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

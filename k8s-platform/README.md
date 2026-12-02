@@ -34,6 +34,7 @@ deadlocks, ACME staging before production.
 | `apps/base` | Deployment with probes + securityContext + topology spread, Service, Ingress, HPA v2 with scale-down stabilization, PDB, default-deny NetworkPolicy |
 | `apps/overlays` | staging (1 replica, staging issuer) and prod (3 replicas, anti-affinity, prod issuer) |
 | `platform/` | namespaces with PSA labels, developer Role + viewer ClusterRole, ResourceQuota + LimitRange |
+| `production/` | the reference set: 9 directories of production manifests — workloads (Deployment/StatefulSet/DaemonSet/Job/CronJob), HA (spread, PDB, priority classes, HPA), routing (Service types, nginx canary, Gateway API), RBAC (workload + CI identities), NetworkPolicy (default-deny then allows), security (restricted PSA, hardened pod, ExternalSecret), storage (class, PVC, snapshots), SLO observability, autoscaling (HPA/VPA/KEDA). Each with a README explaining what breaks without it |
 | `docs/runbooks/` | first responder, drain, upgrade, etcd disaster recovery |
 
 ## Bootstrap order

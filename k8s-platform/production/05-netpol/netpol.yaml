@@ -1,0 +1,182 @@
+# Default-deny first, then the smallest allow that makes the service work.
+#
+# Two traps worth reading before editing:
+#   * `ingress: []`  = deny all ingress      `ingress: [{}]` = allow from ANYWHERE
+#   * egress deny without DNS breaks every outbound name lookup, and the error looks
+#     like a network failure ("no such host" is a resolver failure)
+---
+# 1. Deny everything, both directions, for every pod in the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: shop
+spec:
+  # Empty selector = all pods in this namespace. The empty ingress/egress lists are
+  # what actually deny; leaving them out would allow everything.
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# 2. Let the ingress controller reach the API. Namespaced by the controller's own
+# labels - not by an ipBlock, because node IPs change with the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-nginx
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shop-api
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# 3. DNS for everyone. Without this, every pod's outbound name resolution fails - and
+# it fails as "no such host", which sends people looking at the wrong thing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: shop
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        # BOTH protocols: DNS falls back to TCP for large responses and truncated UDP.
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 4. App → database, port 5432 only. Note both directions are needed: egress on the
+# client, ingress on the database. One policy cannot cover both pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-app-to-db
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shop-db
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: db-client
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shop-api-egress-db
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shop-api
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: shop-db
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# 5. Prometheus must be able to scrape. This is the policy people forget, and its
+# symptom is every target `up == 0` right after "hardening the network".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-scrape
+  namespace: shop
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9090
+---
+# 6. Explicit egress to the internet, with the cluster range and the cloud metadata
+# endpoint excluded. `except` is what stops a compromised pod from reaching
+# 169.254.169.254 and taking the node's identity.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-external
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shop-api
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              # in-cluster and pod ranges: handled by the specific policies above
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              # cloud metadata services: never reachable from a workload
+              - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# 7. Same-namespace isolation: two apps in one namespace that must not talk to each
+# other. A default-deny stops outside traffic but NOT pod-to-pod inside the namespace,
+# because the default-deny selects every pod and its own traffic is only allowed by
+# these explicit rules.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shop-legacy-ui-isolation
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shop-legacy-ui
+  policyTypes: ["Ingress"]
+  ingress:
+    # Only the ingress controller, not other pods in this namespace.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080

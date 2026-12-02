@@ -1,0 +1,95 @@
+# Two Ingresses for one host = a canary, but ONLY if the second one is marked as one.
+# Without `canary: "true"` nginx picks one Ingress and silently ignores the other.
+---
+# Stable: 100% of traffic until the canary exists.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+  annotations:
+    # cert-manager issues the certificate into the secret named in the tls block.
+    # Always the staging issuer first: production rate limits are real, and a broken
+    # challenge burns them.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # Uploads fail at 1 MB by default. This is the single most common "the app is
+    # broken" ticket that turns out to be ingress config.
+    nginx.ingress.kubernetes.io/proxy-body-size: "8m"
+    # The app's slow endpoint takes 20s; defaults (60s) are fine here, but state it so
+    # a future "make everything 10s" change has to argue with this comment.
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "10"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # Per-client rate limit at the edge. Tune to the pod's capacity, not to a number
+    # that "feels safe": the limit is per Ingress, and a burst of legitimate traffic
+    # becomes 503s with no application involvement.
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-burst: "40"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["shop.example.com"]
+      secretName: shop-example-tls
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: shop-api
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: shop-legacy-ui
+                port:
+                  name: http
+---
+# Canary: the same host, a subset of traffic, and a switch you can flip deterministically
+# before you trust a percentage.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-api-canary
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-api
+    app.kubernetes.io/component: canary
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # THIS is what makes it a canary rather than a duplicate rule.
+    nginx.ingress.kubernetes.io/canary: "true"
+    # Header first: send X-Canary: always and verify behaviour with a single client
+    # before opening the weight. Header beats weight when both are set.
+    nginx.ingress.kubernetes.io/canary-by-header: "X-Canary"
+    nginx.ingress.kubernetes.io/canary-by-header-value: "always"
+    # Then the percentage. 10% is a reasonable first step; 50% is where a memory leak
+    # becomes visible without taking the service down.
+    nginx.ingress.kubernetes.io/canary-weight: "10"
+    nginx.ingress.kubernetes.io/proxy-body-size: "8m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["shop.example.com"]
+      secretName: shop-example-tls
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                # A separate Service selecting the new pods (label track=canary).
+                # Pointing both Ingresses at the same Service makes the canary a no-op.
+                name: shop-api-canary
+                port:
+                  name: http

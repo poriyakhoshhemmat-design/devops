@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Namespaced roles + the cluster-scoped log-shipper role. Apply after 01-workloads
+# (the ServiceAccounts must exist before pods reference them).
+namespace: shop
+
+resources:
+  - rbac.yaml

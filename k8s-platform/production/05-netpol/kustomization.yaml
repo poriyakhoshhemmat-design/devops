@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Apply LAST among the baseline directories: a default-deny that lands before the
+# Ingress/monitoring allows cuts your own deploy traffic, and the failure looks like a
+# broken application rather than a policy.
+namespace: shop
+
+resources:
+  - netpol.yaml

@@ -1,0 +1,149 @@
+# The hardened shape: every field here exists to stop a specific class of attack.
+# Copy this block for any new workload; the comments are the checklist.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-worker
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-worker
+    app.kubernetes.io/part-of: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shop-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shop-worker
+        app.kubernetes.io/part-of: shop
+    spec:
+      serviceAccountName: shop-worker
+      # No API token unless the workload calls the API. A mounted token is a credential
+      # every RCE inherits.
+      automountServiceAccountToken: false
+      # Pod-level: applies to every container including ones added later.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10010
+        runAsGroup: 10010
+        fsGroup: 10010
+        # Files created in mounted volumes get this group; without it a non-root app
+        # cannot write to a PVC.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # Pull credentials for a private registry, without putting a token in the podspec.
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: worker
+          # Digest, not tag: a tag is mutable, and "the image changed under us" is not a
+          # hypothetical. The tag stays in the comment for humans.
+          image: ghcr.io/example/shop-worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            # The strongest single line in this file: a compromised process cannot
+            # modify its own binary, drop a cron entry, or write a shell profile.
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            # seccomp is set at pod level; repeating it here documents the intent.
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          envFrom:
+            - configMapRef:
+                name: shop-worker-config
+          env:
+            # Secret via reference, never inline. The value comes from a Secret that ESO
+            # materialised from the store - see external-secret.yaml.
+            - name: QUEUE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shop-worker-queue
+                  key: password
+                  optional: false
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: scratch
+              mountPath: /var/scratch
+      volumes:
+        # readOnlyRootFilesystem requires somewhere writable. sizeLimit stops one
+        # runaway process from filling the node's disk.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: scratch
+          emptyDir:
+            sizeLimit: 1Gi
+---
+# A Secret managed by the External Secrets Operator. This object is a CRD: with ESO
+# installed it materialises and rotates the Secret; without it, apply fails loudly
+# instead of silently shipping a base64 password in git.
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: shop-worker-queue
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: shop-worker
+spec:
+  # Refresh from the store hourly: rotation in Vault reaches the pod within the hour,
+  # and the app re-reads the mounted file on the next restart or SIGHUP.
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-backend
+    kind: ClusterSecretStore
+  target:
+    name: shop-worker-queue
+    creationPolicy: Owner
+    template:
+      type: Opaque
+      # The template is where a multi-field secret becomes the shape the app expects.
+      data:
+        password: "{{ .password }}"
+        host: "{{ .host }}"
+  data:
+    - secretKey: password
+      remoteRef:
+        key: shop/worker/queue
+        property: password
+    - secretKey: host
+      remoteRef:
+        key: shop/worker/queue
+        property: host
+---
+# The pull secret, also from the store. A dockerconfigjson Secret that ESO refreshes when
+# the registry token rotates - the alternative is a token in CI that expires silently.
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull
+  namespace: shop
+spec:
+  refreshInterval: 24h
+  secretStoreRef:
+    name: vault-backend
+    kind: ClusterSecretStore
+  target:
+    name: ghcr-pull
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: "{{ .dockerconfigjson }}"
+  data:
+    - secretKey: dockerconfigjson
+      remoteRef:
+        key: registries/ghcr
+        property: dockerconfigjson
