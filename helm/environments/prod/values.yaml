@@ -25,6 +25,6 @@ global:
   storageClass: "local-path"
 
   # Everything deploys as a non-root user where the chart allows it; Pod Security
-  # Admission at `restricted` (kubernetes/production/06-security) enforces the rest.
+  # Admission at `restricted` (kubernetes/manifests/security) enforces the rest.
   securityContext:
     runAsNonRoot: true

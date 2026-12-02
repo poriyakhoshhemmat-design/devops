@@ -1,0 +1,47 @@
+# Joining a second and third control plane node.
+#
+#   kubeadm join --config config/join-controlplane.yaml \
+#     --certificate-key <from `kubeadm init --upload-certs`>
+#
+# The certificate key is not in this file on purpose: it decrypts the uploaded
+# certificates (CA key included) and expires with the token. Pass it on the command line,
+# or the file becomes a credential in git.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+
+discovery:
+  bootstrapToken:
+    # The VIP, not this node: the joining node must reach whichever control plane is up.
+    apiServerEndpoint: 10.10.10.10:6443
+    token: "abcdef.0123456789abcdef"
+    # The CA public key hash. kubeadm prints it with the join command; without it a node
+    # will happily trust any API server that answers on that address.
+    caCertHashes:
+      - "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    # Never in a real join: this disables the CA check entirely.
+    unsafeSkipCAVerification: false
+# v1beta4 removed `discovery.timeout`; the timeout lives here. 5 minutes is enough for a
+# slow etcd to answer, not enough to hang a build script forever.
+timeouts:
+  discovery: 5m0s
+
+controlPlane:
+  localAPIEndpoint:
+    advertiseAddress: 10.10.10.12
+    bindPort: 6443
+  # --upload-certs hands the joining node an encrypted copy of the cluster CA; this is
+  # what makes the new control plane able to sign certificates of its own.
+  certificateKey: ""
+
+nodeRegistration:
+  name: cp2
+  criSocket: unix:///run/containerd/containerd.sock
+  imagePullPolicy: IfNotPresent
+  taints:
+    - key: node-role.kubernetes.io/control-plane
+      effect: NoSchedule
+  kubeletExtraArgs:
+    - name: node-ip
+      value: 10.10.10.12
+    - name: rotate-server-certificates
+      value: "true"

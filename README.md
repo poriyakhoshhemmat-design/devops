@@ -40,7 +40,7 @@ runbook, then the config it describes.
 | [`observability/`](observability) — [`prometheus-stack/`](observability/prometheus-stack) | Metrics-first: Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
 | [`observability/zabbix/`](observability/zabbix) | The monitoring system that owns the network: agent/SNMP polling, 4 docs (architecture, templates+discovery, SNMPv3 & traps, alerting+escalation), tuned server/agent2 configs, API onboarding, audit script, 2 runbooks | `docker compose config`, 34 server parameters checked against 7.0's set, agent/compose consistency check, `shellcheck` |
 | [`observability/elk-stack/`](observability/elk-stack) | Logs you can search and keep: Elasticsearch 8.15 + Kibana + Logstash + Filebeat, data streams with an ILM hot→warm→cold→delete policy, ECS-normalised ingest, ssl/roles/API keys, 4 docs, 3 runbooks | `docker compose config`, ILM/template/pipeline structural checks (`check-configs.py`), `shellcheck` |
-| [`kubernetes/`](kubernetes) | Two install paths and one manifest set: [`bootstrap/`](kubernetes/bootstrap) (hand-built kubeadm HA, audit policy, PSA admission, 4 runbooks) **and** [`kubespray/`](kubernetes/kubespray) (pinned v2.26.0, production inventory, install **and** upgrade playbooks, **fully offline — every binary from a Nexus raw repo and every image through four Nexus docker proxies**); plus [`production/`](kubernetes/production) (9 directories of reference manifests: workloads, HA, routing+canary, RBAC, NetworkPolicy, hardened security, storage+snapshots, SLO rules, autoscaling) | `kustomize build` → `kubeconform -strict` (19 in apps/, **36 in production/**), the Nexus↔nginx↔offline.yml port contract checked across three files, `shellcheck`, ansible syntax |
+| [`kubernetes/`](kubernetes) | Three parts: [`kubeadm/`](kubernetes/kubeadm) — the cluster explained, 9 scripts + 10 documents (what init/join really do phase by phase, kube-vip HA + quorum, etcd quota/defrag/snapshot/restore, the 1-year certs, upgrade order, offline images, symptom→cause); [`kubespray/`](kubernetes/kubespray) — the maintained path, pinned v2.26.0 / k8s v1.31.4, install **and** upgrade playbooks, **fully offline — every binary from a Nexus raw repo and every image through five Nexus docker proxies**; [`manifests/`](kubernetes/manifests) — the reference library, 9 standalone kustomizations (workloads, HA, routing+canary, RBAC, NetworkPolicy, hardened security, storage+snapshots, SLO rules, autoscaling). Plus `addons/`, `apps/` overlays, `platform/` quotas and 4 runbooks | `kubeadm config validate` on all 3 configs with the **real v1.31.4 binary** (it rejects the v1beta3→v1beta4 field changes a copied config still has), `kustomize build` → `kubeconform -strict` (19 in apps/, **36 in manifests/**), the Nexus↔nginx↔offline.yml port contract across three files, `shellcheck` (54 scripts), ansible syntax |
 | [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
 | [`databases/`](databases) | Split by topology: [`single-node/`](databases/single-node) — one-node **PostgreSQL 16**, **MySQL 8.4**, **MariaDB 11.4**, **SQL Server 2022**, each with its own tuning flags, init SQL, backup script and gotcha list; [`cluster/`](databases/cluster) — Postgres streaming + Patroni/PgBouncer, MariaDB Galera 3-node + MaxScale/HAProxy; [`runbooks/`](databases/runbooks) — failover, node recovery, restore drills | all 4 single-node stacks **started live** here (`select version()` in each README — MSSQL only after stopping the other three on this 3.9 GB host), `docker compose config` on all 8 stacks, `promtool` (21 rules), `shellcheck` |
 | [`proxmox/`](proxmox) | The virtualisation platform as a book: concepts (KVM vs LXC, pmxcfs, daemons), cluster/quorum/HA/fencing, network design (bonds, MTU, Ceph networks, corosync rings), guest design, access & hardening, operations, troubleshooting — plus [`storage/`](proxmox/storage) (Ceph vs ZFS vs NAS) and [`wireguard/`](proxmox/wireguard) (the site-to-site link), configs, audit script and 12 runbooks | `shellcheck`, 58 static config checks (`proxmox/scripts/check-configs.sh`), scripts run clean without a cluster |
@@ -93,7 +93,7 @@ cd databases/single-node/postgresql && docker compose up -d --wait   # one node,
 cd databases && make pg-up && make pg-status                  # primary + replica
 cd databases && make galera-up && make galera-status         # 3-node Galera cluster
 
-# kubernetes: bootstrap from prepared nodes
+# kubernetes: kubeadm path (kubeadm/), kubespray path (kubespray/)
 cd kubernetes && make platform && make addons && make apply OVERLAY=staging
 
 # security scans: offline checks, then a real scan of this repo
@@ -125,7 +125,7 @@ cd ../../ansible && make site && make check
 | `kustomize build` → `kubeconform -strict -kubernetes-version 1.30.0` | every rendered Kubernetes object, prod and staging |
 | `ansible-playbook --syntax-check` | 7 homelab playbooks + the k8s preflight play |
 | `tofu init -backend=false` → `validate` → `fmt -check` | Proxmox VM module and lab environment |
-| `shellcheck --severity=warning` | 15 scripts, including the replica bootstrap entrypoint |
+| `shellcheck --severity=warning` | 54 scripts repo-wide, zero findings — including the 9 kubeadm lifecycle scripts and the etcd restore |
 | `bash ci-templates/scripts/validate.sh` | component shape, inline shell, YAML |
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
 | `shellcheck` + `bash -n` | 45 scripts repo-wide (40 under `proxmox/`, `object-storage/`, `nexus/`, `devsecops/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
@@ -135,7 +135,8 @@ cd ../../ansible && make site && make check
 | `helm/scripts/check-charts.py` | 13 charts: values+README present, every values file names the Nexus registry, no floating tags, helmfile versions exact, argocd ordered last, no orphan chart |
 | `check-devsecops.py` | pipeline stages/jobs coherent, no `allow_failure` in a security stage, every Kyverno `verifyImages` attestor has subject+issuer, gitleaks extends the default ruleset |
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
-| `kubeconform -strict` on `kubernetes/production/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
+| `kubeadm config validate` (real binary, v1.31.4) | all three `kubernetes/kubeadm/config/*.yaml`: init, join-control-plane, join-worker. Proved non-vacuous by feeding it a v1beta3-style `kubeletExtraArgs` map — it rejects it with the exact error the docs quote |
+| `kubeconform -strict` on `kubernetes/manifests/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
 | `zabbix/scripts/check-configs.py` | server parameters all exist in 7.0, caches above the floor, no literal DB password, agent/compose hostname consistent |
 | `elk-stack/scripts/check-configs.py` | ILM rolls over and deletes, template is a data stream with replicas 0 and a matching policy, pipeline uses ECS + `data_stream`, no 0.0.0.0 port bindings |
 | Nexus provisioning check | `nexus/scripts/check-groovy.py`: delimiter balance via a string-aware state machine, and every `repository.create*` / `addRole` under an existence guard |
@@ -196,7 +197,7 @@ observability/         three stacks
   prometheus-stack/    metrics + Grafana + Loki + alerting
   zabbix/              SNMP, inventory, escalation
   elk-stack/           logs: data streams + ILM + Kibana
-kubernetes/          cluster baseline, addons, workloads, runbooks
+kubernetes/          kubeadm (build+explain) · kubespray (maintained) · manifests · addons
 ci-templates/          GitLab CI components with convergence checks
 databases/             single-node engines + Postgres/MariaDB clusters + drills
 proxmox/               PVE cluster + PBS concepts, configs, runbooks

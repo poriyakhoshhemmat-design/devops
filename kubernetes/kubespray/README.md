@@ -1,6 +1,6 @@
 # kubespray — an installable cluster, offline, from Nexus
 
-`../bootstrap/` is the hand-built kubeadm path: three commands, nothing hidden, and you
+`../kubeadm/` is the hand-built path: nine scripts and ten documents, nothing hidden, and you
 own every manifest. Kubespray is the other trade: a maintained playbook that installs
 and **upgrades** a cluster (etcd, certificates, CNI, kube-proxy, the whole sequence) and
 is the right choice the moment "how do we upgrade this at 02:00" has no answer.
@@ -13,7 +13,7 @@ kubespray v2.26.0 (pinned) ──▶ cluster.yml ──▶ 3 CP (stacked etcd) +
 
 ## Which path to use
 
-| | `../bootstrap/` (kubeadm) | `kubespray/` (this) |
+| | `../kubeadm/` | `kubespray/` (this) |
 |---|---|---|
 | what it is | 3 scripts + config, ~200 lines you read once | a maintained playbook, ~200 roles |
 | installs | the control plane; you add CNI/addons | everything: etcd, CNI, kube-proxy, container runtime, certs |
@@ -93,7 +93,7 @@ half-built.
 | `etcd` | stacked on 3 control planes | odd count; 3 tolerates one loss, 5 costs two more machines |
 | `etcd_backup_prefix` | `/var/backups/etcd/snapshot`, 7 kept | an etcd without snapshots is one defrag from a rebuild |
 | `container_manager` | containerd | dockershim is gone; CRI-O is the other answer |
-| `kube_network_plugin` | calico | NetworkPolicy enforcement, which `../production/05-netpol` assumes |
+| `kube_network_plugin` | calico | NetworkPolicy enforcement, which `../manifests/netpol` assumes |
 | `kube_proxy_mode` | ipvs | better with many services; nftables is newer and less proven here |
 | `audit_log_*` | on, bounded (100 MB × 10, 30 days) | the only record of who changed the API; unbounded fills `/var/log` |
 | `kubeconfig_localhost` | **false** | a cluster-admin kubeconfig on a laptop is a credential leak |

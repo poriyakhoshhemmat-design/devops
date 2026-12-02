@@ -2,17 +2,19 @@ SHELL := /bin/bash
 KUBECONFORM ?= kubeconform
 KUSTOMIZE ?= kustomize
 OVERLAY ?= staging
-K8S_VERSION ?= 1.30.0
+K8S_VERSION ?= 1.31.0
 KUBECTL ?= kubectl
+SHELLCHECK ?= shellcheck
 
-.PHONY: help validate validate-production build diff apply platform production addons addons-ingress addons-certmanager addons-monitoring addons-metrics etcd-snapshot clean
+.PHONY: help validate validate-manifests validate-kubeadm build diff apply platform manifests addons addons-ingress addons-certmanager addons-monitoring addons-metrics etcd-snapshot clean
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-24s\033[0m %s\n", $$1, $$2}'
 
-validate: validate-production ## schema-validate bootstrap config, addon values and rendered manifests
+validate: validate-manifests ## schema-validate manifests, addon values and rendered overlays
+	@$(MAKE) --no-print-directory validate-kubeadm
 	@echo "== yaml syntax =="
-	@find bootstrap addons apps platform -name '*.yaml' -o -name '*.yml' | while read -r f; do \
+	@find kubeadm addons apps platform manifests -name '*.yaml' -o -name '*.yml' | while read -r f; do \
 		python3 -c "import sys,yaml; list(yaml.safe_load_all(open('$$f')))" "$$f" || { echo "FAILED: $$f"; exit 1; }; \
 	done && echo "yaml: ok"
 	@echo "== kubernetes manifests (strict) =="
@@ -21,25 +23,28 @@ validate: validate-production ## schema-validate bootstrap config, addon values 
 	@$(KUSTOMIZE) build platform/ 2>/dev/null | $(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION) || \
 		$(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION) platform/namespaces.yaml platform/rbac/team-rbac.yaml platform/limits/team-quota.yaml
 
-validate-production: ## the production reference manifests: strict schema + kustomize builds
-	@echo "== production manifests (strict) =="
+validate-manifests: ## the reference manifests: strict schema + every kustomization builds
+	@echo "== manifests/ (strict) =="
 	@$(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION) \
-		production/01-workloads/workloads.yaml production/02-ha/ha.yaml \
-		production/03-routing/services.yaml production/03-routing/ingress-canary.yaml \
-		production/04-rbac/rbac.yaml production/05-netpol/netpol.yaml
-	@echo "== production manifests (CRDs: schema skipped, shape only) =="
+		manifests/workloads/workloads.yaml manifests/ha/ha.yaml \
+		manifests/routing/services.yaml manifests/routing/ingress-canary.yaml \
+		manifests/rbac/rbac.yaml manifests/netpol/netpol.yaml
+	@echo "== manifests/ (CRDs: schema skipped, shape only) =="
 	@$(KUBECONFORM) -strict -ignore-missing-schemas -summary -kubernetes-version $(K8S_VERSION) \
-		production/07-storage/storage.yaml production/08-observability/observability.yaml \
-		production/09-autoscaling/autoscaling.yaml production/03-routing/httproute.yaml \
-		production/06-security/hardened.yaml
-	@echo "== every production kustomization renders =="
-	@for d in 01-workloads 02-ha 03-routing 04-rbac 05-netpol 07-storage 08-observability 09-autoscaling; do \
-		$(KUSTOMIZE) build "production/$$d" >/dev/null || { echo "FAILED: production/$$d"; exit 1; }; done && echo "kustomize: ok"
+		manifests/storage/storage.yaml manifests/observability/observability.yaml \
+		manifests/autoscaling/autoscaling.yaml manifests/routing/httproute.yaml \
+		manifests/security/hardened.yaml
+	@echo "== every manifests/ kustomization renders =="
+	@for d in workloads ha routing rbac netpol storage observability autoscaling; do \
+		$(KUSTOMIZE) build "manifests/$$d" >/dev/null || { echo "FAILED: manifests/$$d"; exit 1; }; done && echo "kustomize: ok"
 
-production: ## apply the production reference set, in dependency order
-	@for d in 01-workloads 02-ha 03-routing 04-rbac 05-netpol 07-storage; do \
-		echo "==> production/$$d"; $(KUBECTL) apply -k "production/$$d" || exit 1; done
-	@echo "08-observability and 09-autoscaling need the Prometheus Operator / KEDA CRDs - apply them by hand"
+validate-kubeadm: ## kubeadm config validate (real binary) + audit policy + shellcheck
+	@$(MAKE) -C kubeadm --no-print-directory validate SHELLCHECK=$(SHELLCHECK)
+
+manifests: ## apply the reference set, in dependency order
+	@for d in workloads ha routing rbac netpol storage; do \
+		echo "==> manifests/$$d"; $(KUBECTL) apply -k "manifests/$$d" || exit 1; done
+	@echo "observability and autoscaling need the Prometheus Operator / KEDA CRDs - apply them by hand"
 
 build: ## render an overlay to stdout (make build OVERLAY=prod)
 	@$(KUSTOMIZE) build apps/overlays/$(OVERLAY)

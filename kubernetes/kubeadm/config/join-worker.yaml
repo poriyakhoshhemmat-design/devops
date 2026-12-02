@@ -1,0 +1,36 @@
+# Joining a worker node.
+#
+#   kubeadm join --config config/join-worker.yaml
+#
+# No controlPlane block: this node runs no static pods and holds no etcd member. A worker
+# that later needs to become a control plane is NOT upgraded in place — you remove it and
+# re-join it with join-controlplane.yaml (see docs/03-high-availability.md).
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+
+discovery:
+  bootstrapToken:
+    apiServerEndpoint: 10.10.10.10:6443
+    token: "abcdef.0123456789abcdef"
+    caCertHashes:
+      - "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    unsafeSkipCAVerification: false
+timeouts:
+  discovery: 5m0s
+
+nodeRegistration:
+  name: worker1
+  criSocket: unix:///run/containerd/containerd.sock
+  imagePullPolicy: IfNotPresent
+  # Workload nodes accept pods; the taint here is the opposite of the control plane one —
+  # it keeps DaemonSets that only make sense on masters off this host.
+  taints: []
+  kubeletExtraArgs:
+    - name: node-ip
+      value: 10.10.10.21
+    - name: max-pods
+      value: "110"
+  # No `labels:` field exists in JoinConfiguration (kubeadm rejects it). Node labels are
+  # applied after join with `kubectl label node worker1 node.lab.internal/storage=ssd`.
+  # The old `--node-labels` kubelet flag still works but is deprecated, and a label set
+  # that way is invisible in this file.

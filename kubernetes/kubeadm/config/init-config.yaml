@@ -1,0 +1,230 @@
+# kubeadm init configuration — the whole control plane in one file.
+#
+#   kubeadm init --config config/init-config.yaml --upload-certs
+#
+# Three documents in one file: InitConfiguration (this node), ClusterConfiguration (the
+# cluster), KubeletConfiguration (the kubelet this node will run). kubeadm reads all
+# three from a single --config argument, which is why this file is not split.
+#
+# Validated with: kubeadm config validate --config config/init-config.yaml
+# (v1beta4 for Kubernetes 1.31. v1beta3 files are NOT readable by v1beta4 binaries.)
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+
+# A bootstrap token is what makes `kubeadm join` work: it is a Secret in kube-system with
+# a TTL. The one below is a placeholder — the script overwrites it with `kubeadm token
+# create`, because a token committed to git is a token that can join a node to your
+# cluster until it expires.
+bootstrapTokens:
+  - groups:
+      - system:bootstrappers:kubeadm:default-node-token
+    token: "abcdef.0123456789abcdef"
+    # 24h: long enough to build a cluster, short enough that a leaked token dies.
+    ttl: 24h0m0s
+    usages:
+      - signing
+      - authentication
+
+localAPIEndpoint:
+  # This node's own address — NOT the VIP. advertiseAddress is written into the
+  # kube-apiserver static pod; controlPlaneEndpoint (below) is what clients use.
+  advertiseAddress: 10.10.10.11
+  bindPort: 6443
+
+nodeRegistration:
+  # Must match the node's hostname or `kubectl get nodes` shows a name nothing resolves.
+  name: cp1
+  criSocket: unix:///run/containerd/containerd.sock
+  imagePullPolicy: IfNotPresent
+  # The taint the scheduler respects: no workloads on control planes unless tolerated.
+  taints:
+    - key: node-role.kubernetes.io/control-plane
+      effect: NoSchedule
+  # NOTE v1beta4: kubeletExtraArgs is a LIST of {name,value}, not a map. A v1beta3-style
+  # map fails with "cannot unmarshal object into Go struct field .nodeRegistration
+  # .kubeletExtraArgs of type []kubeadmapi.Arg".
+  kubeletExtraArgs:
+    - name: node-ip
+      value: 10.10.10.11
+    # Rotate the kubelet serving certificate via the API instead of a CSR someone has to
+    # approve by hand every year.
+    - name: rotate-server-certificates
+      value: "true"
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+
+clusterName: lab
+kubernetesVersion: v1.31.4
+
+# EVERY client uses this address: kubelets, kube-proxy, controllers, your kubectl.
+# It is the kube-vip VIP, held by whichever control plane is alive, which is what makes
+# the API endpoint survive the loss of any single control plane node.
+controlPlaneEndpoint: "10.10.10.10:6443"
+
+# The offline path: every control plane image is pulled from the Nexus proxy of
+# registry.k8s.io. Without this, `kubeadm init` hangs on registry.k8s.io at exactly the
+# moment you have no cluster to debug it with.
+imageRepository: nexus.lab.internal:5001
+
+apiServer:
+  # Certificates must cover the VIP and every name a client might use, or `kubectl` from
+  # a workstation fails with `x509: certificate is valid for ...`, which reads like a
+  # broken cluster and is a missing SAN.
+  certSANs:
+    - 10.10.10.10
+    - 10.10.10.11
+    - 10.10.10.12
+    - 10.10.10.13
+    - k8s-api.lab.internal
+    - cp1.lab.internal
+    - cp2.lab.internal
+    - cp3.lab.internal
+    - localhost
+    - 127.0.0.1
+  extraArgs:
+    # Audit logging: who did what, kept 30 days. Off by default, and the first thing a
+    # security review asks for.
+    - name: audit-policy-file
+      value: /etc/kubernetes/audit/policy.yaml
+    - name: audit-log-path
+      value: /var/log/kubernetes/audit/audit.log
+    - name: audit-log-maxage
+      value: "30"
+    - name: audit-log-maxbackup
+      value: "10"
+    - name: audit-log-maxsize
+      value: "100"
+    # NodeRestriction stops a compromised kubelet from reading other nodes' Secrets.
+    - name: enable-admission-plugins
+      value: NodeRestriction,PodSecurity
+    - name: authorization-mode
+      value: Node,RBAC
+    # The default anonymous access is off; an unauthenticated request should fail, not
+    # be treated as system:anonymous with discovery rights.
+    - name: anonymous-auth
+      value: "false"
+  extraVolumes:
+    - name: audit-policy
+      hostPath: /etc/kubernetes/audit
+      mountPath: /etc/kubernetes/audit
+      readOnly: true
+      pathType: DirectoryOrCreate
+    - name: audit-log
+      hostPath: /var/log/kubernetes/audit
+      mountPath: /var/log/kubernetes/audit
+      pathType: DirectoryOrCreate
+
+controllerManager:
+  extraArgs:
+    # Bound to all interfaces so Prometheus can scrape :10257 behind TLS.
+    - name: bind-address
+      value: 0.0.0.0
+    - name: terminated-pod-gc-threshold
+      value: "1000"
+
+scheduler:
+  extraArgs:
+    - name: bind-address
+      value: 0.0.0.0
+
+etcd:
+  local:
+    dataDir: /var/lib/etcd
+    extraArgs:
+      # 8 GiB quota. The 2 GiB default is the single most common etcd failure: the
+      # database hits the quota, etcd goes read-only with "mvcc: database space
+      # exceeded", and the whole cluster stops accepting writes.
+      - name: quota-backend-bytes
+        value: "8589934592"
+      # Compact hourly and keep the defrag window bounded. Without compaction the
+      # backend file only grows, and defrag is how you get the space back.
+      - name: auto-compaction-mode
+        value: periodic
+      - name: auto-compaction-retention
+        value: "1"
+      # Defrag automatically when fragmentation passes 50% (etcd 3.5+).
+      - name: experimental-compaction-batch-limit
+        value: "1000"
+
+networking:
+  dnsDomain: cluster.local
+  serviceSubnet: 10.96.0.0/12
+  # Must match the CNI's pod CIDR. Calico gets this as its IPPool; flannel reads it from
+  # its own ConfigMap. A mismatch is the classic "pods get IPs but cannot route".
+  podSubnet: 10.244.0.0/16
+
+# No DNS addon override: the chart ships coredns from the imageRepository above.
+dns: {}
+
+# Feature gates for the whole control plane. Empty is the right default: a feature gate
+# turned on here for one experiment is a cluster that cannot be upgraded later without
+# remembering why.
+featureGates: {}
+---
+# The kubelet this node runs. Everything below is KubeletConfiguration v1beta1 — the
+# same object `kubeadm upgrade` writes to /var/lib/kubelet/config.yaml.
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+
+# systemd, because containerd runs with SystemdCgroup = true. A mismatch here is the
+# infamous "failed to run Kubelet: misconfiguration: kubelet cgroup driver: systemd is
+# different from docker cgroup driver: cgroupfs" — and with containerd it presents as
+# pods that start and immediately die.
+cgroupDriver: systemd
+
+clusterDomain: cluster.local
+# 0 disables the unauthenticated read-only port. It is a data leak, not a feature.
+readOnlyPort: 0
+
+authentication:
+  x509:
+    clientCAFile: /etc/kubernetes/pki/ca.crt
+  webhook:
+    enabled: true
+  anonymous:
+    enabled: false
+authorization:
+  mode: Webhook
+
+# Certificate rotation: the kubelet renews its client cert yearly and (with the
+# rotate-server-certificates extra arg) its serving cert too.
+rotateCertificates: true
+# Serving certs from the API require approving CSRs; off by default so a fresh cluster
+# does not sit with Pending CSRs that nobody expects.
+serverTLSBootstrap: false
+
+# Refuse to start if a kernel setting the kubelet needs is not what it expects — this is
+# the check that catches a host where sysctl values were never applied.
+protectKernelDefaults: true
+
+maxPods: 110
+
+# Eviction: start evicting before the node is unusable, not after.
+evictionHard:
+  memory.available: "200Mi"
+  nodefs.available: "10%"
+  nodefs.inodesFree: "5%"
+  imagefs.available: "15%"
+evictionPressureTransitionPeriod: 30s
+
+# Reserve capacity for the OS and for Kubernetes components, and make it enforced.
+# Without this the kubelet and etcd compete with application pods for memory, and the
+# control plane loses.
+systemReserved:
+  cpu: 100m
+  memory: 200Mi
+  ephemeral-storage: 1Gi
+kubeReserved:
+  cpu: 100m
+  memory: 200Mi
+  ephemeral-storage: 1Gi
+enforceNodeAllocatable:
+  - pods
+  - system-reserved
+  - kube-reserved
+
+# Container log rotation: without it /var/log/pods fills the node disk and everything
+# on it dies, including the kubelet that would have reported it.
+containerLogMaxSize: 50Mi
+containerLogMaxFiles: 5

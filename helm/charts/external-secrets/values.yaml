@@ -45,5 +45,5 @@ serviceMonitor:
     release: kube-prometheus-stack
 
 # No SecretStore here: a ClusterSecretStore is cluster state, committed in
-# kubernetes/production/06-security (vault-backend) with the Vault path and role.
+# kubernetes/manifests/security (vault-backend) with the Vault path and role.
 # Putting provider config in chart values means it changes with every chart upgrade.

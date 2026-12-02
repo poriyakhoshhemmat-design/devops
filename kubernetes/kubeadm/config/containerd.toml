@@ -1,0 +1,60 @@
+# containerd configuration for a node in an offline cluster.
+#
+#   /etc/containerd/config.toml
+#   systemctl restart containerd
+#
+# Two things matter here, and both cause "ImagePullBackOff" that looks like a network
+# problem:
+#   1. every upstream registry is mirrored through Nexus, because the nodes have no route
+#      to the internet;
+#   2. SystemdCgroup = true, because the kubelet in init-config.yaml says
+#      cgroupDriver: systemd. A mismatch produces pods that start and die instantly.
+version = 2
+
+[plugins."io.containerd.grpc.v1.cri"]
+  # The sandbox image is what every pod runs before its own containers. If this points at
+  # registry.k8s.io, an offline node can never start a pod - including the ones that would
+  # let you debug it.
+  sandbox_image = "nexus.lab.internal:5001/pause:3.10"
+  # Docker Hub is rate-limited per IP; a cluster pulling through one NAT hits it.
+  max_concurrent_downloads = 6
+
+  [plugins."io.containerd.grpc.v1.cri".containerd]
+    snapshotter = "overlayfs"
+    default_runtime_name = "runc"
+
+    [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc]
+      runtime_type = "io.containerd.runc.v2"
+
+      [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
+        # THE setting: cgroup v2 + systemd driver, matching the kubelet.
+        SystemdCgroup = true
+
+  [plugins."io.containerd.grpc.v1.cri".cni]
+    # A Calico install writes its binaries here; a wrong path means the node comes up
+    # NotReady with "cni plugin not initialized".
+    bin_dir = "/opt/cni/bin"
+    conf_dir = "/etc/cni/net.d"
+
+  [plugins."io.containerd.grpc.v1.cri".registry.mirrors]
+    # One mirror per upstream. The Nexus docker proxies are path-preserving, so a pull of
+    # docker.io/library/nginx becomes nexus:5005/library/nginx.
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."docker.io"]
+      endpoint = ["http://nexus.lab.internal:5005"]
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."registry.k8s.io"]
+      endpoint = ["http://nexus.lab.internal:5001"]
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."quay.io"]
+      endpoint = ["http://nexus.lab.internal:5002"]
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."ghcr.io"]
+      endpoint = ["http://nexus.lab.internal:5003"]
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."gcr.io"]
+      endpoint = ["http://nexus.lab.internal:5004"]
+    # Nexus itself, so a pull of nexus.lab.internal:5005/... is not mirrored again.
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."nexus.lab.internal:5005"]
+      endpoint = ["http://nexus.lab.internal:5005"]
+
+  [plugins."io.containerd.grpc.v1.cri".registry.configs]
+    [plugins."io.containerd.grpc.v1.cri".registry.configs."nexus.lab.internal:5005".auth]
+      # Proxy repos need no auth; the hosted repo for our own images does.
+      username = "deploy"
+      password = "<NEXUS_DEPLOY_PASSWORD>"

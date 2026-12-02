@@ -7,7 +7,7 @@ git plus container images in a registry.
 
 - A recent etcd snapshot (`make etcd-snapshot`), off the node.
 - SSH access to the control planes.
-- The kubeadm config used at bootstrap (`bootstrap/kubeadm-config.yaml`).
+- The kubeadm config used at bootstrap (`kubeadm/config/init-config.yaml`).
 - Accept that this is a **freeze**: no writes between snapshot and restore.
 
 ## Practice the restore, once a quarter

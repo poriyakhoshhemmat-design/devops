@@ -1,9 +1,0 @@
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-
-# Applies the HA layer for the shop namespace. It re-declares shop-api (with spread,
-# priority, Guaranteed QoS) so it must be applied AFTER 01-workloads.
-namespace: shop
-
-resources:
-  - ha.yaml

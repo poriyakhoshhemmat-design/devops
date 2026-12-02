@@ -63,7 +63,7 @@ kubectl get pods -o wide -n demo | grep demo-api
 
 ## Eviction settings that decide the outcome
 
-On each node, kubelet `evictionHard` (see `bootstrap/kubeadm-config.yaml`) sets
+On each node, kubelet `evictionHard` (see `kubeadm/config/init-config.yaml`) sets
 `memory.available=200Mi`, `nodefs.available=10%`, `imagefs.available=15%`.
 A node under memory pressure evicts BestEffort pods first - your Deployment
 requests/limits decide the order. That is the real reason to set them.

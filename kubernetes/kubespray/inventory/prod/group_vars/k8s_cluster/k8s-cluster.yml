@@ -15,7 +15,7 @@ kubeadm_version: "{{ kube_version }}"
 
 # --- networking -------------------------------------------------------------
 # Calico because it gives NetworkPolicy + BGP for bare metal in one component; the
-# production/ manifests in ../../production assume policy enforcement exists.
+# manifests/ in ../../manifests assume policy enforcement exists.
 kube_network_plugin: calico
 kube_network_plugin_multus: false
 # Pod and service CIDRs, sized for growth: /18 each is 16k addresses. Changing these

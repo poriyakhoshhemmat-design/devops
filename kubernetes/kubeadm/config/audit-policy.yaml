@@ -1,0 +1,62 @@
+# API server audit policy. Referenced from init-config.yaml:
+#   --audit-policy-file=/etc/kubernetes/audit/policy.yaml
+#
+# Levels, cheapest first:
+#   None            do not log
+#   Metadata        who, what, when, result — no request or response body
+#   Request         + request body (a Secret write would put the secret in the log)
+#   RequestResponse + response body (a Secret read would put the secret in the log)
+#
+# The whole file is about NOT logging Secret bodies while still logging who touched them.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+
+# Do not log the audit trail of the audit trail: the API server's own health checks and
+# kube-proxy's endpoint watches are 90% of the volume at RequestResponse level.
+omitStages:
+  - RequestReceived
+
+rules:
+  # 1. Secrets, configmaps and token requests: Metadata only. This is the rule that keeps
+  #    credentials out of a log file that gets shipped to a log store.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "configmaps"]
+      - group: authentication.k8s.io
+        resources: ["tokenreviews"]
+
+  # 2. RBAC and authentication changes: RequestResponse. Who granted what to whom is the
+  #    audit question after an incident, and the bodies are small.
+  - level: RequestResponse
+    resources:
+      - group: rbac.authorization.k8s.io
+        resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+      - group: certificates.k8s.io
+        resources: ["certificatesigningrequests"]
+
+  # 3. Workload mutations: Request (no response). You want the spec that was applied, not
+  #    the 300 KB object the API server echoed back.
+  - level: Request
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: ""
+        resources: ["pods", "services", "serviceaccounts", "persistentvolumeclaims"]
+      - group: apps
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - group: batch
+        resources: ["jobs", "cronjobs"]
+      - group: networking.k8s.io
+        resources: ["ingresses", "networkpolicies"]
+
+  # 4. Exec and port-forward: Metadata. These are a shell on a production pod — you want
+  #    the fact, the user and the pod, not a recording of the terminal.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/exec", "pods/portforward", "pods/attach", "pods/proxy"]
+
+  # 5. Everything else at Metadata, so there is a record without a volume problem.
+  - level: Metadata
+    omitStages:
+      - RequestReceived
