@@ -48,7 +48,7 @@ Two JVM details that cause real incidents:
 | Store | Type | Use |
 |---|---|---|
 | `default` | file, `/var/lib/nexus/blobs`, XFS/ext4 | default; simplest, fastest locally |
-| `silo-cold` | S3 (the `silo/` object storage in this monorepo) | big proxies (docker/maven) or a second copy; survives losing the node |
+| `silo-cold` | S3 (the `object-storage/silo/` stack in this monorepo) | big proxies (docker/maven) or a second copy; survives losing the node |
 
 Rules that matter:
 

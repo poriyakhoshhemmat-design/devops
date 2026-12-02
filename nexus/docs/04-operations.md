@@ -84,7 +84,7 @@ trusts.
 | Lever | Effect |
 |---|---|
 | tighter cleanup policies | the only thing that makes a proxy stop growing |
-| move `docker-*` blob store to S3 (`silo/`) | cache capacity stops being a node problem |
+| move `docker-*` blob store to S3 (`object-storage/silo/`) | cache capacity stops being a node problem |
 | dedupe is not a feature to rely on | group repos point at proxies; they do not duplicate bytes |
 | one blob store per format tier | lets you compact/replicate the docker store separately |
 | 500 GiB plan with the `02` policies | roughly 2× the observed steady state; alert at 85% |

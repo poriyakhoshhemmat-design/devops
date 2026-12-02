@@ -13,7 +13,7 @@ CI := ci-templates
 DB := databases
 IAC := infrastructure-as-code
 PROX := proxmox
-SILO := silo
+SILO := object-storage/silo
 NEXUS := nexus
 SAST := sast
 DAST := dast
@@ -80,7 +80,7 @@ validate-silo: ## object storage scripts + policies + KES config
 	@for f in $(SILO)/scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
 	@for f in $(SILO)/config/policies/*.json $(SILO)/config/ilm/*.json; do python3 -m json.tool "$$f" >/dev/null || exit 1; done && echo "  json: ok"
 	@python3 -c "import yaml; yaml.safe_load(open('$(SILO)/config/kes-config.yaml'))" && echo "  kes config: ok"
-	@if command -v mc >/dev/null 2>&1; then $(SILO)/scripts/silo-bootstrap.sh --dry-run >/dev/null && echo "  bootstrap dry-run: clean"; else echo "  bootstrap dry-run: SKIP (mc not installed)"; fi
+	@$(SILO)/scripts/silo-bootstrap.sh --dry-run >/dev/null 2>&1 && echo "  bootstrap dry-run: clean"
 
 validate-sast: ## shells + configs + "can this gate actually fail" checks
 	@shellcheck --severity=warning $(SAST)/*/scripts/*.sh $(SAST)/sonarqube/config/*.sh && echo "  shellcheck: ok"

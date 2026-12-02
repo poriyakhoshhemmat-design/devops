@@ -66,7 +66,7 @@ everything you pushed.
 
 Total budget in this design: **500 GiB local**, which fits with the policies above
 plus headroom for compaction. If the docker side grows past that, move the
-`docker-*` blob store to S3 (`silo/`) instead of growing the node — that keeps the
+`docker-*` blob store to S3 (`object-storage/silo/`) instead of growing the node — that keeps the
 cache off the node's failure domain.
 
 ## Cleanup policies

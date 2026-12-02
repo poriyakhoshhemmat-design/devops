@@ -4,6 +4,11 @@ The object storage tier for this platform: buckets that survive a node loss, a
 read path that does not touch the hypervisors, and a second site that holds a
 replicated, independently readable copy.
 
+One implementation inside the [`object-storage/`](../) section — read
+[`../README.md`](../README.md) for the comparison with the other options (MinIO
+standalone, Ceph RGW, Garage, cloud S3) and the conventions every implementation
+here follows.
+
 **Engine assumption, stated up front:** the implementation here is **MinIO**
 (AGPL community build) driven through the standard S3 API plus `mc admin`. That
 choice is not arbitrary — "site replication" is a MinIO feature name, and the

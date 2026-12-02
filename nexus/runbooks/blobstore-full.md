@@ -67,7 +67,7 @@ Containers produce layers on every build. Two levers:
 ```
 
 If docker is the bulk of the disk and policies cannot keep up, move that blob store
-to S3 (`silo/`) instead of growing the node: cache capacity stops being a host
+to S3 (`object-storage/silo/`) instead of growing the node: cache capacity stops being a host
 problem, and the node's failure domain stops mattering for the cache.
 
 ## 4. Disk fine, uploads failing

@@ -97,7 +97,7 @@ Content selectors are a **security** boundary (see `05-security.md`): a token wi
 |---|---|---|
 | a build cache (compiled objects) | it stores artifacts, not task outputs | GitLab cache, `ccache`, remote build cache |
 | an image scanner | Nexus has a health check, not a CVE feed (that is Nexus IQ / Pro) | Trivy in `ci-templates/security-scan` |
-| a universal filesystem | raw repo is a last resort, not a data lake | object storage (`silo/`) |
+| a universal filesystem | raw repo is a last resort, not a data lake | object storage (`object-storage/silo/`) |
 | a backup target | no versioning/immutability semantics | PBS, silo, git |
 | a package *decision* | a proxy will faithfully serve a malicious package | pinned versions + review + `npm audit` in CI |
 

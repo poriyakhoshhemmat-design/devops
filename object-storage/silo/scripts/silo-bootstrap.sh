@@ -34,9 +34,15 @@ act()  { if [ "$APPLY" -eq 1 ]; then eval "$*"; else printf '   [dry-run] %s\n' 
 warn() { printf '\033[33mwarn\033[0m %s\n' "$*"; }
 die()  { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v mc >/dev/null || die "mc not installed"
-mc alias list "$ALIAS" >/dev/null 2>&1 || die "alias $ALIAS is not configured (mc alias set ...)"
-mc admin info "$ALIAS" >/dev/null 2>&1 || die "cannot reach $ALIAS as an admin (root or an admin policy is required)"
+# A dry-run must work with nothing installed and no cluster reachable: its whole job
+# is to print the commands. Only --apply needs the client and a live admin endpoint.
+if [ "$APPLY" -eq 1 ]; then
+  command -v mc >/dev/null || die "mc not installed (install the MinIO client first)"
+  mc alias list "$ALIAS" >/dev/null 2>&1 || die "alias $ALIAS is not configured (mc alias set ...)"
+  mc admin info "$ALIAS" >/dev/null 2>&1 || die "cannot reach $ALIAS as an admin (root or an admin policy is required)"
+else
+  command -v mc >/dev/null 2>&1     || warn "mc not installed - printing the plan without validating the CLI"
+fi
 
 printf '\nmode: %s\n\n' "$([ "$APPLY" -eq 1 ] && echo APPLY || echo 'dry-run (pass --apply)')"
 
