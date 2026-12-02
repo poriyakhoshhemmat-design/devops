@@ -42,6 +42,10 @@ __pycache__/
 **/lcov.info
 **/coverage.out
 
+# The pinned kubespray checkout (make get) is a dependency, not source
+kubernetes/kubespray/.kubespray/
+**/kubespray/.kubespray/
+
 # ZAP leaves its session database next to the working directory
 **/zap.session
 **/.zap/

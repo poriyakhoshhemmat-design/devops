@@ -11,7 +11,7 @@ That is Nexus Repository. It sits between the CI runners and the world:
    GitLab runners                    nexus.lab.internal:8443              upstreams
    ┌───────────────┐   npm / pip / maven / docker   ┌───────────────┐    ┌────────────┐
    │ ci-templates  │ ─────────────────────────────▶ │ maven-public  │───▶│ Maven Central│
-   │ k8s-platform  │      (pull-through cache)      │ npm-group     │───▶│ npmjs       │
+   │ kubernetes  │      (pull-through cache)      │ npm-group     │───▶│ npmjs       │
    │ databases     │                                │ pypi-group    │───▶│ PyPI        │
    └───────────────┘ ◀── publish own packages ───── │ docker-hosted │    │ Docker Hub  │
                                                     │ raw-uploads   │    └────────────┘

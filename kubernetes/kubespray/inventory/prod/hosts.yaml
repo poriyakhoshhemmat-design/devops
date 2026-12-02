@@ -1,0 +1,64 @@
+# Production inventory: 3 control planes (stacked etcd), 3 workers, one kube-vip address.
+#
+# Why this shape and not 5 control planes: etcd needs an ODD number of members to keep a
+# quorum. 3 tolerates one failure; 5 tolerates two and costs two more machines you will
+# patch forever. Three control planes + 3 workers is the smallest shape that survives a
+# single node loss with no data loss and no manual step.
+#
+# Address plan (matches proxmox/docs/02-network-design.md and infrastructure-as-code):
+#   10.10.10.0/24   cluster nodes
+#   10.10.10.10     kube-vip: the API endpoint every kubeconfig points at
+all:
+  hosts:
+    cp-01:
+      ansible_host: 10.10.10.11
+      ip: 10.10.10.11
+      access_ip: 10.10.10.11
+    cp-02:
+      ansible_host: 10.10.10.12
+      ip: 10.10.10.12
+      access_ip: 10.10.10.12
+    cp-03:
+      ansible_host: 10.10.10.13
+      ip: 10.10.10.13
+      access_ip: 10.10.10.13
+    wk-01:
+      ansible_host: 10.10.10.21
+      ip: 10.10.10.21
+      access_ip: 10.10.10.21
+    wk-02:
+      ansible_host: 10.10.10.22
+      ip: 10.10.10.22
+      access_ip: 10.10.10.22
+    wk-03:
+      ansible_host: 10.10.10.23
+      ip: 10.10.10.23
+      access_ip: 10.10.10.23
+
+  children:
+    # etcd runs stacked on the control planes. A separate etcd group (dedicated etcd
+    # nodes) is the right answer above ~5 control planes or when etcd I/O starves the
+    # API server - not here.
+    kube_control_plane:
+      hosts:
+        cp-01:
+        cp-02:
+        cp-03:
+    kube_node:
+      hosts:
+        wk-01:
+        wk-02:
+        wk-03:
+    etcd:
+      hosts:
+        cp-01:
+        cp-02:
+        cp-03:
+    k8s_cluster:
+      children:
+        kube_control_plane:
+        kube_node:
+    # Kept for kubespray's own addon playbooks; empty because addons are managed by
+    # helm/argocd after the cluster exists (see kubernetes/addons + the kustomize tree).
+    calico_rr:
+      hosts: {}

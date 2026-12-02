@@ -12,4 +12,4 @@
         msg: >-
           {{ inventory_hostname }} ready: swap off, overlay+br_netfilter loaded,
           containerd with SystemdCgroup, kubelet pinned.
-          Bootstrap with k8s-platform/bootstrap/01-init-control-plane.sh on cp1.
+          Bootstrap with kubernetes/bootstrap/01-init-control-plane.sh on cp1.

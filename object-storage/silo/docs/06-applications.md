@@ -10,7 +10,7 @@ rest of this monorepo, with the caveats that make each one work in practice.
 | PostgreSQL backups (`pgBackRest`, `databases/cluster/postgres`) | `pg-backups` | repo2 (S3) next to the local repo | write-only credentials |
 | MariaDB logical dumps | `mariadb-dumps` | `mariadb-dump | gzip | mc pipe` | dated keys, ILM expiry |
 | Loki / Mimir (`observability/prometheus-stack`) | `logs` | native S3 block storage | versioning off, ILM expiry on |
-| Velero (`k8s-platform`) | `velero` | native S3 backend | STS credentials in k8s |
+| Velero (`kubernetes`) | `velero` | native S3 backend | STS credentials in k8s |
 | Container registry (Harbor) | `registry` | S3 backend for blobs | content-addressed, no deletes |
 | Static assets / media | `assets-prod` | presigned URLs behind CDN | only public-by-design bucket |
 | PBS exports (cold) | `pbs-exports` | client-side export, not a datastore | see the caveat below |

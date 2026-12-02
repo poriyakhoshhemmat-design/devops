@@ -67,7 +67,7 @@ exactly what `supply-chain/` exists to detect.
 | Sealed Secrets (ciphertext in git) | GitOps without a store | manual re-seal |
 | **not** base64 in a committed `Secret` | never | n/a — it is one `jsonpath` away |
 
-`k8s-platform/production/06-security/hardened.yaml` has the ExternalSecret form; this
+`kubernetes/production/06-security/hardened.yaml` has the ExternalSecret form; this
 directory is about what happens when something slips through anyway.
 
 ## Postmortem questions that are actually useful

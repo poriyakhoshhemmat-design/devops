@@ -1,0 +1,80 @@
+# group_vars/k8s_cluster/k8s-cluster.yml — the cluster itself.
+#
+# Variable names follow kubespray v2.26.0 (roles/kubespray-defaults/defaults/main/
+# k8s-cluster.yml). When you bump KUBESPRAY_VERSION, diff this file against that one:
+# kubespray renames variables between minor releases, and a renamed variable fails
+# quietly by falling back to its default.
+---
+# --- version ----------------------------------------------------------------
+# Pin the patch version. "latest" in a cluster that runs for years is how you get an
+# unplanned control-plane upgrade during a `cluster.yml` re-run.
+kube_version: v1.31.4
+# The version the offline mirror must contain. Keep it equal to kube_version: a
+# mismatch means the mirror serves a kubelet the apt/kubeadm step will not accept.
+kubeadm_version: "{{ kube_version }}"
+
+# --- networking -------------------------------------------------------------
+# Calico because it gives NetworkPolicy + BGP for bare metal in one component; the
+# production/ manifests in ../../production assume policy enforcement exists.
+kube_network_plugin: calico
+kube_network_plugin_multus: false
+# Pod and service CIDRs, sized for growth: /18 each is 16k addresses. Changing these
+# after install is a cluster rebuild, not a config edit.
+kube_service_addresses: 10.233.0.0/18
+kube_pods_subnet: 10.233.64.0/18
+# IPVS: better throughput and better behaviour with many services than iptables.
+# nftables mode is newer; keep IPVS until you are ready to test it.
+kube_proxy_mode: ipvs
+kube_proxy_strict_arp: true
+
+# --- DNS --------------------------------------------------------------------
+dns_mode: coredns
+enable_nodelocaldns: true
+nodelocaldns_ip: 169.254.25.10
+# No upstream resolvers: this cluster is offline, and a stray upstream would make
+# CoreDNS silently depend on the internet for external names.
+upstream_dns_servers: []
+
+# --- etcd -------------------------------------------------------------------
+etcd_deployment_type: host
+# Certificates: kubespray manages them; back them up with the etcd snapshot.
+etcd_data_dir: /var/lib/etcd
+
+# --- addons ----------------------------------------------------------------
+# Off by default: everything below is deployed by helm/kustomize from
+# kubernetes/addons and kubernetes/production, where it is versioned and reviewed.
+# kubespray's copies are fine but they drift from what the repo actually deploys.
+metrics_server_enabled: true          # HPA needs it before anything else can scale
+ingress_nginx_enabled: false
+cert_manager_enabled: false
+helm_enabled: false
+coredns_deploy_legacy: false
+
+# --- audit ------------------------------------------------------------------
+# The audit log is the only record of who did what to the API. Keep it on and keep it
+# bounded: an unbounded audit log fills /var/log and takes the API server with it.
+audit_log_path: /var/log/kubernetes/audit.log
+audit_log_maxbackup: 10
+audit_log_maxsize: 100
+audit_log_maxage: 30
+audit_policy_file: /etc/kubernetes/audit-policy.yaml
+
+# --- API server hardening ---------------------------------------------------
+# Anonymous auth off and the always-allow authorizer off are the two defaults that
+# matter most; kubespray already sets them, listing them so a future "fix" is a diff.
+kube_apiserver_enable_admission_plugins:
+  - NodeRestriction
+  - LimitRanger
+  - ServiceAccount
+  - ResourceQuota
+
+# --- kubeconfig handling ----------------------------------------------------
+# Do NOT write a kubeconfig to the machine running ansible: it would be a cluster-admin
+# credential on a laptop. Fetch it deliberately (see the README's security note).
+kubeconfig_localhost: false
+kubectl_localhost: false
+
+# --- upgrade behaviour ------------------------------------------------------
+# One node at a time, and do not proceed if a node's pods cannot be drained.
+drain_grace_period: 60
+drain_timeout: 180

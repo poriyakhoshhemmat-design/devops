@@ -8,7 +8,7 @@ TOFU ?= tofu
 OBS := observability/prometheus-stack
 ZBX := observability/zabbix
 ELK := observability/elk-stack
-K8S := k8s-platform
+K8S := kubernetes
 CI := ci-templates
 DB := databases
 IAC := infrastructure-as-code
@@ -20,7 +20,7 @@ SAST := devsecops/sast
 DAST := devsecops/dast
 
 .PHONY: help validate \
-        validate-observability validate-zabbix validate-elk validate-k8s validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
+        validate-observability validate-zabbix validate-elk validate-k8s validate-kubespray validate-ci validate-db validate-iac validate-proxmox validate-silo validate-nexus \
         validate-devsecops validate-sast validate-dast \
         up-observability up-zabbix up-elk pg-up pg-status galera-up galera-status clean
 
@@ -31,7 +31,7 @@ help: ## show this help
 # Every gate that can run without a cluster, credentials or registry access.
 # CI should run exactly this target.
 # ---------------------------------------------------------------------------
-validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-devsecops validate-sast validate-dast ## run every validation gate in the repo
+validate: validate-observability validate-zabbix validate-elk validate-db validate-k8s validate-kubespray validate-ci validate-iac validate-proxmox validate-silo validate-nexus validate-devsecops validate-sast validate-dast ## run every validation gate in the repo
 
 validate-observability: ## compose model, prometheus config + rules, dashboard, scripts
 	@test -f $(OBS)/.env || cp $(OBS)/.env.example $(OBS)/.env
@@ -49,6 +49,10 @@ validate-db: ## compose model (both stacks + profile), 21 rules, scripts
 	@docker compose --env-file $(DB)/.env -f $(DB)/mariadb/docker-compose.yml --profile proxy config -q && echo "  galera proxy profile: ok"
 	@$(PROMTOOL) check rules $(DB)/postgres/alerts.yml $(DB)/mariadb/alerts.yml | grep -E "SUCCESS|FAILED"
 	@shellcheck --severity=warning $(DB)/postgres/scripts/*.sh $(DB)/postgres/init/*.sh $(DB)/mariadb/scripts/*.sh && echo "  shellcheck: ok"
+
+validate-kubespray: ## the Nexus <-> nginx <-> offline.yml port contract + inventory invariants
+	@python3 $(K8S)/kubespray/scripts/check-offline-contract.py
+	@shellcheck --severity=warning $(K8S)/kubespray/scripts/*.sh && echo "  shellcheck: ok"
 
 validate-k8s: ## render overlays and schema-validate every object
 	@$(KUSTOMIZE) build $(K8S)/apps/overlays/prod | $(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION)

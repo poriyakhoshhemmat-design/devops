@@ -39,7 +39,7 @@ runbook, then the config it describes.
 | [`observability/`](observability) — [`prometheus-stack/`](observability/prometheus-stack) | Metrics-first: Prometheus 2.53 + Alertmanager + Grafana 11 + Loki 3, file-based target discovery, provisioned datasources and dashboards, zero-dependency config generator | `docker compose config`, `promtool check config` + 20 rules, dashboard JSON, `shellcheck` |
 | [`observability/zabbix/`](observability/zabbix) | The monitoring system that owns the network: agent/SNMP polling, 4 docs (architecture, templates+discovery, SNMPv3 & traps, alerting+escalation), tuned server/agent2 configs, API onboarding, audit script, 2 runbooks | `docker compose config`, 34 server parameters checked against 7.0's set, agent/compose consistency check, `shellcheck` |
 | [`observability/elk-stack/`](observability/elk-stack) | Logs you can search and keep: Elasticsearch 8.15 + Kibana + Logstash + Filebeat, data streams with an ILM hot→warm→cold→delete policy, ECS-normalised ingest, ssl/roles/API keys, 4 docs, 3 runbooks | `docker compose config`, ILM/template/pipeline structural checks (`check-configs.py`), `shellcheck` |
-| [`k8s-platform/`](k8s-platform) | kubeadm HA control plane (stacked etcd, audit policy, PSA admission), PSA-labelled namespaces, RBAC, quotas, ingress-nginx, cert-manager, kube-prometheus-stack, app base + staging/prod overlays, 4 runbooks — plus [`production/`](k8s-platform/production): 9 directories of reference manifests (workloads, HA, routing+canary, RBAC, NetworkPolicy, hardened security, storage+snapshots, SLO rules, autoscaling), each with the failure it prevents | `kustomize build` → `kubeconform -strict` (19 objects in apps/, **36 in production/**), 8 kustomizations render, `shellcheck`, ansible syntax |
+| [`kubernetes/`](kubernetes) | Two install paths and one manifest set: [`bootstrap/`](kubernetes/bootstrap) (hand-built kubeadm HA, audit policy, PSA admission, 4 runbooks) **and** [`kubespray/`](kubernetes/kubespray) (pinned v2.26.0, production inventory, install **and** upgrade playbooks, **fully offline — every binary from a Nexus raw repo and every image through four Nexus docker proxies**); plus [`production/`](kubernetes/production) (9 directories of reference manifests: workloads, HA, routing+canary, RBAC, NetworkPolicy, hardened security, storage+snapshots, SLO rules, autoscaling) | `kustomize build` → `kubeconform -strict` (19 in apps/, **36 in production/**), the Nexus↔nginx↔offline.yml port contract checked across three files, `shellcheck`, ansible syntax |
 | [`ci-templates/`](ci-templates) | Six GitLab CI components: node-test, shellcheck, docker-build, security-scan, deploy-swarm, deploy-k8s — deploys wait for convergence and roll back | own validator (YAML shape, `spec:inputs`, `bash -n`), `shellcheck` |
 | [`databases/`](databases) | Split by topology: [`single-node/`](databases/single-node) — one-node **PostgreSQL 16**, **MySQL 8.4**, **MariaDB 11.4**, **SQL Server 2022**, each with its own tuning flags, init SQL, backup script and gotcha list; [`cluster/`](databases/cluster) — Postgres streaming + Patroni/PgBouncer, MariaDB Galera 3-node + MaxScale/HAProxy; [`runbooks/`](databases/runbooks) — failover, node recovery, restore drills | all 4 single-node stacks **started live** here (`select version()` in each README — MSSQL only after stopping the other three on this 3.9 GB host), `docker compose config` on all 8 stacks, `promtool` (21 rules), `shellcheck` |
 | [`proxmox/`](proxmox) | The virtualisation platform as a book: concepts (KVM vs LXC, pmxcfs, daemons), cluster/quorum/HA/fencing, network design (bonds, MTU, Ceph networks, corosync rings), guest design, access & hardening, operations, troubleshooting — plus [`storage/`](proxmox/storage) (Ceph vs ZFS vs NAS) and [`wireguard/`](proxmox/wireguard) (the site-to-site link), configs, audit script and 12 runbooks | `shellcheck`, 58 static config checks (`proxmox/scripts/check-configs.sh`), scripts run clean without a cluster |
@@ -61,7 +61,7 @@ flowchart LR
     git --> ci[ci-templates<br/>lint · test · build · scan]
     ci --> reg[(Registry)]
     reg --> swarm[Docker Swarm]
-    reg --> k8s[Kubernetes<br/>k8s-platform]
+    reg --> k8s[Kubernetes<br/>kubernetes]
     swarm --> pg[(PostgreSQL<br/>primary + standby)]
     k8s --> pg
     pg --> galera[(MariaDB Galera<br/>3 node)]
@@ -93,7 +93,7 @@ cd databases && make pg-up && make pg-status                  # primary + replic
 cd databases && make galera-up && make galera-status         # 3-node Galera cluster
 
 # kubernetes: bootstrap from prepared nodes
-cd k8s-platform && make platform && make addons && make apply OVERLAY=staging
+cd kubernetes && make platform && make addons && make apply OVERLAY=staging
 
 # security scans: offline checks, then a real scan of this repo
 cd sast && make validate && cd trivy && ./scripts/trivy-scan.sh fs ../
@@ -129,10 +129,10 @@ cd ../../ansible && make site && make check
 | `proxmox/scripts/check-configs.sh` | 58 checks: corosync dual rings, bond/MTU plan, Ceph networks, HA limits, firewall self-lockout, PBS retention/verify/sync, storage content types, address-plan consistency |
 | `shellcheck` + `bash -n` | 45 scripts repo-wide (40 under `proxmox/`, `object-storage/`, `nexus/`, `devsecops/`, `databases/`, `observability/`), plus `wg-audit.sh` (26 tunnel checks) |
 | `python -m json.tool` + YAML parse | silo bucket policies, ILM rules, KES config |
-| `trivy fs` (real run) | `devsecops/sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `k8s-platform/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
+| `trivy fs` (real run) | `devsecops/sast/trivy`: 8 misconfigurations found in this repo; the CRITICAL (cluster-wide Secret read) fixed in `kubernetes/platform/rbac/team-rbac.yaml`, the rest suppressed with dates |
 | `check-devsecops.py` | pipeline stages/jobs coherent, no `allow_failure` in a security stage, every Kyverno `verifyImages` attestor has subject+issuer, gitleaks extends the default ruleset |
 | `zap-scan.sh --check-only` | `dast`: out-of-scope target refused, active scan refused on a passive-only scope, missing scope refused, in-scope allowed |
-| `kubeconform -strict` on `k8s-platform/production/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
+| `kubeconform -strict` on `kubernetes/production/` | 36 core objects valid (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PDB, PriorityClass, RBAC, NetworkPolicy, StorageClass, PVC, HPA); 10 CRD objects (ServiceMonitor, PrometheusRule, VPA, KEDA, HTTPRoute, VolumeSnapshot, ExternalSecret) parse but have no schema to check |
 | `zabbix/scripts/check-configs.py` | server parameters all exist in 7.0, caches above the floor, no literal DB password, agent/compose hostname consistent |
 | `elk-stack/scripts/check-configs.py` | ILM rolls over and deletes, template is a data stream with replicas 0 and a matching policy, pipeline uses ECS + `data_stream`, no 0.0.0.0 port bindings |
 | Nexus provisioning check | `nexus/scripts/check-groovy.py`: delimiter balance via a string-aware state machine, and every `repository.create*` / `addRole` under an existence guard |
@@ -193,7 +193,7 @@ observability/         three stacks
   prometheus-stack/    metrics + Grafana + Loki + alerting
   zabbix/              SNMP, inventory, escalation
   elk-stack/           logs: data streams + ILM + Kibana
-k8s-platform/          cluster baseline, addons, workloads, runbooks
+kubernetes/          cluster baseline, addons, workloads, runbooks
 ci-templates/          GitLab CI components with convergence checks
 databases/             single-node engines + Postgres/MariaDB clusters + drills
 proxmox/               PVE cluster + PBS concepts, configs, runbooks

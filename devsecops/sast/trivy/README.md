@@ -38,13 +38,13 @@ written earlier in this repo:
 $ trivy fs --scanners secret,misconfig --severity CRITICAL,HIGH,MEDIUM .
 Total: 8 (CRITICAL: 1, HIGH: 2, MEDIUM: 5)
 
-k8s-platform/platform/rbac/team-rbac.yaml (kubernetes)
+kubernetes/platform/rbac/team-rbac.yaml (kubernetes)
   KSV-0046 (CRITICAL) ClusterRole 'cluster-viewer' shouldn't manage all resources
   KSV-0053 (HIGH)     Role 'developer' should not have access to pods/exec
   KSV-0056 (HIGH)     Role 'developer' … services/endpoints/networkpolicies
   KSV-0113 (MEDIUM)   Role 'developer' shouldn't manage secrets in namespace 'demo'
   KSV-0042/0048/0049 (MEDIUM)  pods/log delete, workload create, configmap write
-k8s-platform/apps/base/deployment.yaml (kubernetes)
+kubernetes/apps/base/deployment.yaml (kubernetes)
   KSV-0125 (MEDIUM)   image from an untrusted registry
 ```
 

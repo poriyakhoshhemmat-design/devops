@@ -1,8 +1,18 @@
-# k8s-platform
+# kubernetes
 
-A self-hosted Kubernetes baseline: kubeadm HA control plane, the addons that
-every cluster needs before the first application, and the guard rails (RBAC,
-quotas, Pod Security, NetworkPolicies) that stop it becoming a snowflake.
+A self-hosted Kubernetes baseline, with **two ways to build the cluster** and one set of
+manifests to populate it:
+
+| Install path | Directory | Trade |
+|---|---|---|
+| hand-built kubeadm (read every line) | [`bootstrap/`](bootstrap) | 3 scripts you can debug; you own the upgrade plan |
+| kubespray (maintained, offline) | [`kubespray/`](kubespray) | battle-tested install **and upgrade**, fetches every binary and image from our Nexus |
+
+Both produce a cluster that [`production/`](production) and [`apps/`](apps) apply onto
+unchanged — the manifests do not care which one created the API server.
+
+Everything below is the kubeadm path plus the guard rails (RBAC, quotas, Pod Security,
+NetworkPolicies) that stop it becoming a snowflake.
 
 Not a managed-cloud wrapper. Every value here is something I have had to reason
 about in production: audit policy, etcd quota, eviction thresholds, PDB vs drain

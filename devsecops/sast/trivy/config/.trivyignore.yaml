@@ -5,7 +5,7 @@
 # finding again instead of permanent policy.
 #
 # The entries below are the residue of a real scan of this repository. Trivy found
-# 8 misconfigurations; 3 were fixed in code (see k8s-platform/platform/rbac/
+# 8 misconfigurations; 3 were fixed in code (see kubernetes/platform/rbac/
 # team-rbac.yaml), the rest are deliberate design choices recorded here with a
 # date, not errors switched off.
 
@@ -14,7 +14,7 @@
 misconfigurations:
   - id: KSV-0125
     paths:
-      - "k8s-platform/apps/base/deployment.yaml"
+      - "kubernetes/apps/base/deployment.yaml"
     statement: >-
       "Untrusted registry" false positive: ghcr.io is the registry this repo pulls
       from. Trivy 0.77 has no trusted-registry allowlist flag, so the rule cannot be
@@ -24,7 +24,7 @@ misconfigurations:
 
   - id: KSV-0048
     paths:
-      - "k8s-platform/platform/rbac/team-rbac.yaml"
+      - "kubernetes/platform/rbac/team-rbac.yaml"
     statement: >-
       Developer Role: create/update/delete workloads in its own namespace is the
       definition of the role. Guarded by PSA (restricted), ResourceQuota,
@@ -34,7 +34,7 @@ misconfigurations:
 
   - id: KSV-0049
     paths:
-      - "k8s-platform/platform/rbac/team-rbac.yaml"
+      - "kubernetes/platform/rbac/team-rbac.yaml"
     statement: >-
       Developer Role writes ConfigMaps in its own namespace: that is how app config
       ships here (GitOps). Secrets are not in the role at all.
@@ -43,7 +43,7 @@ misconfigurations:
 
   - id: KSV-0056
     paths:
-      - "k8s-platform/platform/rbac/team-rbac.yaml"
+      - "kubernetes/platform/rbac/team-rbac.yaml"
     statement: >-
       Developer Role owns Service/Ingress/NetworkPolicy in its namespace. Cross-
       namespace traffic is still denied by the namespace's default-deny policy,
@@ -53,7 +53,7 @@ misconfigurations:
 
   - id: KSV-0042
     paths:
-      - "k8s-platform/platform/rbac/team-rbac.yaml"
+      - "kubernetes/platform/rbac/team-rbac.yaml"
     statement: >-
       Deleting pod logs is part of "clean up my own namespace". Logs are shipped off
       cluster by the observability stack before the pod is gone.
@@ -62,7 +62,7 @@ misconfigurations:
 
   - id: KSV-0053
     paths:
-      - "k8s-platform/platform/rbac/team-rbac.yaml"
+      - "kubernetes/platform/rbac/team-rbac.yaml"
     statement: >-
       The `debugger` Role is deliberately not bound to anyone; it exists so binding
       pods/exec is an explicit, reviewable act. Accepted risk, re-reviewed monthly.

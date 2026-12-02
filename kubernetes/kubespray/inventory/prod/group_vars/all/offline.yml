@@ -1,0 +1,91 @@
+# offline.yml — kubespray's offline mode, pointed at our Nexus.
+#
+# How kubespray uses this file (v2.26.0, `roles/kubespray-defaults/defaults/main/download.yml`):
+#   * every binary kubespray would download (kubelet, kubeadm, etcd, cni plugins, runc,
+#     helm, crictl, calicoctl) is fetched from `*_download_url`
+#   * every container image is pulled from `*_image_repo` + the upstream path
+# So offline support is two mappings: files -> a raw repository, images -> proxy repositories.
+#
+# It lives in group_vars/all/ because kubespray auto-loads that directory: no include,
+# no ordering, and a reviewer reading the inventory sees exactly what the cluster will
+# fetch instead of reaching upstream. (`offline: true` is set in all.yml.)
+#
+# THE CONTRACT: the ports below must match
+#   nexus/config/repos.groovy           (docker repository connector ports)
+#   nexus/config/nginx-nexus.conf       (stream listeners fronting them)
+# scripts/check-kubespray-offline.py fails the build if they disagree - a mismatch is
+# discovered 40 minutes into an install, usually at the CNI step.
+
+# --- where files come from -------------------------------------------------------
+# A raw repository in Nexus. Layout mirrors what kubespray expects, so the URL join is
+# identical to upstream's and no rewriting is needed anywhere.
+files_repo: "https://nexus.lab.internal:8443/repository/raw-hosted/kubespray"
+
+# --- binaries (checksums are verified by kubespray when *_checksum is set) ---------
+kubelet_download_url: "{{ files_repo }}/kubernetes/{{ kube_version }}/bin/linux/{{ image_arch }}/kubelet"
+kubectl_download_url: "{{ files_repo }}/kubernetes/{{ kube_version }}/bin/linux/{{ image_arch }}/kubectl"
+kubeadm_download_url: "{{ files_repo }}/kubernetes/{{ kube_version }}/bin/linux/{{ image_arch }}/kubeadm"
+etcd_download_url: "{{ files_repo }}/etcd-v{{ etcd_version }}-linux-{{ image_arch }}.tar.gz"
+cni_download_url: "{{ files_repo }}/cni-plugins-linux-{{ image_arch }}-v{{ cni_version }}.tgz"
+runc_download_url: "{{ files_repo }}/runc.{{ image_arch }}"
+crictl_download_url: "{{ files_repo }}/crictl-v{{ crictl_version }}-linux-{{ image_arch }}.tar.gz"
+nerdctl_download_url: "{{ files_repo }}/nerdctl-{{ nerdctl_version }}-linux-{{ image_arch }}.tar.gz"
+calicoctl_download_url: "{{ files_repo }}/calicoctl-linux-{{ image_arch }}"
+helm_download_url: "{{ files_repo }}/helm-v{{ helm_version }}-linux-{{ image_arch }}.tar.gz"
+
+# Checksums: set these once the mirror is populated. Without them kubespray trusts
+# whatever the file server returns - which is fine for a lab and unacceptable for a
+# cluster you will run for three years.
+# kubelet_binary_checksum: "sha256:..."
+# kubectl_binary_checksum: "sha256:..."
+# kubeadm_binary_checksum: "sha256:..."
+
+# --- images ----------------------------------------------------------------------
+# One proxy repository per upstream, each on its own connector port, because the four
+# upstreams use different path layouts and a single proxy cannot rewrite them. The
+# path AFTER the port is identical to upstream, which is why nothing else in kubespray
+# needs to change:
+#   registry.k8s.io/kube-apiserver:v1.31.4  ->  nexus.lab.internal:5001/kube-apiserver:v1.31.4
+#   quay.io/calico/node:v3.29.1             ->  nexus.lab.internal:5002/calico/node:v3.29.1
+#   ghcr.io/owner/app:1.2                   ->  nexus.lab.internal:5003/owner/app:1.2
+#   docker.io/library/busybox:1.36          ->  nexus.lab.internal:5005/library/busybox:1.36
+registry_host: "nexus.lab.internal"
+kube_image_repo: "{{ registry_host }}:5001"
+quay_image_repo: "{{ registry_host }}:5002"
+github_image_repo: "{{ registry_host }}:5003"
+gcr_image_repo: "{{ registry_host }}:5004"
+docker_image_repo: "{{ registry_host }}:5005"
+
+# The pause image kubespray puts in every pod sandbox. It lives on registry.k8s.io, so
+# it follows kube_image_repo - stating it explicitly because a wrong pause image breaks
+# EVERY pod with a cryptic sandbox error.
+pod_infra_image_repo: "{{ kube_image_repo }}/pause"
+
+# --- containerd registry configuration -------------------------------------------
+# containerd does not use docker's daemon.json; it needs its own hosts.toml per
+# registry. kubespray generates these from the variables above, BUT they are plain HTTP
+# on the internal network here, so the insecure/mirror settings have to be explicit.
+containerd_registries_mirrors:
+  - prefix: "{{ kube_image_repo }}"
+    mirrors:
+      - host: "http://{{ kube_image_repo }}"
+        capabilities: ["pull", "resolve"]
+  - prefix: "{{ quay_image_repo }}"
+    mirrors:
+      - host: "http://{{ quay_image_repo }}"
+        capabilities: ["pull", "resolve"]
+  - prefix: "{{ github_image_repo }}"
+    mirrors:
+      - host: "http://{{ github_image_repo }}"
+        capabilities: ["pull", "resolve"]
+  - prefix: "{{ docker_image_repo }}"
+    mirrors:
+      - host: "http://{{ docker_image_repo }}"
+        capabilities: ["pull", "resolve"]
+
+# --- anything still reaching out --------------------------------------------------
+# Two escape hatches, both off. Turn them on deliberately, never "to make it work":
+#   upstream_dns: false          already false in the inventory's all.yml
+#   http_proxy: ...              if the cluster has no route out at all, leave empty
+# The point of offline mode is that a cluster install cannot be broken by a registry
+# outage - a fallback to the internet quietly removes that property.

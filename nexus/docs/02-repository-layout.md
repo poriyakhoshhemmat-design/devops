@@ -18,7 +18,11 @@ CI references them, so renaming a repository is a breaking change.
 | `pypi-hosted` | hosted | pypi | internal wheels/sdists | CI release job |
 | `pypi-group` | group | pypi | `pypi-hosted` → `pypi-proxy` | nobody |
 | `docker-hosted` | hosted | docker | images built in CI | CI build job |
-| `docker-proxy` | proxy | docker | `https://registry-1.docker.io` | nobody |
+| `docker-proxy` | proxy | docker | `https://registry-1.docker.io` (`:5005`) | nobody |
+| `docker-k8s` | proxy | docker | `https://registry.k8s.io` (`:5001`) — kubespray / kubeadm images | nobody |
+| `docker-quay` | proxy | docker | `https://quay.io` (`:5002`) — calico, etcd | nobody |
+| `docker-ghcr` | proxy | docker | `https://ghcr.io` (`:5003`) | nobody |
+| `docker-gcr` | proxy | docker | `https://gcr.io` (`:5004`) — legacy paths | nobody |
 | `raw-uploads` | hosted | raw | fixtures, binaries, tarballs | CI + developers |
 
 Two group-order decisions with security consequences:

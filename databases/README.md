@@ -96,7 +96,7 @@ with a timestamp.
 | managed cloud (RDS/Cloud SQL) layouts | different failure model, no docker |
 | per-engine upgrade runbooks | upgrades are versioned and belong with the release that performed them |
 | a proxy for single-node | PgBouncer/MaxScale exist in `cluster/` where they are needed; one app with five connections does not need a pooler |
-| Kubernetes operators (CloudNativePG, Vitess) | stateful HA belongs on VMs; `k8s-platform` deploys demo apps, not engines |
+| Kubernetes operators (CloudNativePG, Vitess) | stateful HA belongs on VMs; `kubernetes` deploys demo apps, not engines |
 
 ## License
 

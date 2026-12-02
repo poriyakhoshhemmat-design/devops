@@ -112,12 +112,45 @@ if (!repoExists('docker-hosted')) {
 
 if (!repoExists('docker-proxy')) {
   try {
-    repository.createDockerProxy('docker-proxy', 'https://registry-1.docker.io', 'HUB', null, null, null, 'default', true, false)
+    // 5005: an explicit connector port, because kubespray/containerd need to address
+    // this proxy by port (a null port gets an auto-assigned one nothing can reach).
+    repository.createDockerProxy('docker-proxy', 'https://registry-1.docker.io', 'HUB', 5005, null, 'default', null, true, false)
   } catch (Exception e) {
     log "docker-proxy creation needs the version-specific signature: ${e.message}"
   }
   log 'created docker-proxy (pull-through cache for Docker Hub)'
 } else { log 'docker-proxy exists' }
+
+// --- upstream mirrors for the Kubernetes / kubespray image set ---------------------
+// Why four repositories rather than one: each upstream serves a DIFFERENT path layout
+// (registry.k8s.io/kube-apiserver vs quay.io/calico/node vs ghcr.io/owner/image), and a
+// single proxy cannot rewrite the path. One proxy per upstream keeps the client-side
+// reference identical to the upstream one, minus the host.
+//
+// Nexus binds one connector port per docker repository, so these ports must match
+// nginx-nexus.conf (stream listeners) and kubernetes/kubespray/offline.yml
+// (kube_image_repo etc.). scripts/check-kubespray-offline.py asserts all three agree -
+// that check exists because a port typo here fails at 40 minutes into a cluster install.
+def dockerProxyRepos = [
+  [name: 'docker-k8s',  port: 5001, remote: 'https://registry.k8s.io'],
+  [name: 'docker-quay', port: 5002, remote: 'https://quay.io'],
+  [name: 'docker-ghcr', port: 5003, remote: 'https://ghcr.io'],
+  [name: 'docker-gcr',  port: 5004, remote: 'https://gcr.io']
+]
+
+dockerProxyRepos.each { repo ->
+  if (!repoExists(repo.name)) {
+    try {
+      // Same argument shape as docker-proxy above; the helper's signature differs
+      // between Nexus 3.x releases, which is why this is in a try.
+      repository.createDockerProxy(repo.name, repo.remote, 'REGISTRY', repo.port, null,
+                                   'default', null, true, false)
+      log "created ${repo.name} on :${repo.port} -> ${repo.remote}"
+    } catch (e) {
+      log "creating ${repo.name} needs the version-specific signature: ${e.message}"
+    }
+  } else { log "${repo.name} exists" }
+}
 
 // ---------------------------------------------------------------------------
 // 5. Raw uploads (fixtures, tarballs, charts mirrored by hand)

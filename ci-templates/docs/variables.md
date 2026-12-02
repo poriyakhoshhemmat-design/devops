@@ -72,7 +72,7 @@ an input name is a pipeline error, not a silent default.
 |---|---|---|
 | `stage` | `deploy` | |
 | `environment` | `production` | |
-| `namespace` | *required* | must already exist (see k8s-platform `platform/namespaces.yaml`) |
+| `namespace` | *required* | must already exist (see kubernetes `platform/namespaces.yaml`) |
 | `deployment` | *required* | verified with `rollout status` |
 | `kind` | `deployment` | or `statefulset` |
 | `manifest_path` | `apps/overlays` | kustomize root |

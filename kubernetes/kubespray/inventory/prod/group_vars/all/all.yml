@@ -1,0 +1,68 @@
+# group_vars/all/all.yml — settings that apply to every node, before Kubernetes exists.
+#
+# This file is the reason offline.yml works: it includes it, so `ansible-playbook
+# cluster.yml` never reaches the internet unless a variable below says it may.
+---
+# --- offline ----------------------------------------------------------------
+# Everything binary and image comes from Nexus. The variables that do it live in
+# offline.yml, in this same directory - kubespray auto-loads every file under
+# group_vars/all/, so there is no `include` to forget and no ordering to get wrong.
+offline: true
+
+# --- addressing -------------------------------------------------------------
+# kube-vip owns one virtual IP and every node runs it: whichever control plane is up
+# holds the address, so the kubeconfig never points at a single node again.
+kube_vip_enabled: true
+kube_vip_address: "10.10.10.10"
+kube_vip_interface: "eth0"
+# ARP mode: needs no BGP peering with the switch. BGP mode is better at scale and worse
+# at "works on a flat L2 network", which is what this cluster is.
+kube_vip_arp: true
+# The API endpoint every kubeconfig, kubelet and addon uses.
+kube_control_plane_endpoint: "https://{{ kube_vip_address }}:{{ kube_control_plane_port }}"
+
+# --- names / DNS ------------------------------------------------------------
+cluster_name: lab
+# CoreDNS is deployed by kubespray; upstream DNS is NOT enabled (offline cluster).
+upstream_dns_servers: []
+resolvconf_mode: host_resolvconf
+enable_nodelocaldns: true
+nodelocaldns_ip: 169.254.25.10
+
+# --- runtime ----------------------------------------------------------------
+container_manager: containerd
+# containerd registries come from offline.yml's containerd_registries_mirrors.
+containerd_registry_auth: []
+
+# --- proxy ------------------------------------------------------------------
+# Empty on purpose: the nodes have no route to the internet, and a proxy var here would
+# be the one thing that silently reintroduces an external dependency.
+http_proxy: ""
+https_proxy: ""
+no_proxy: ""
+
+# --- hardening that costs nothing -------------------------------------------
+# SSH user access is created by infrastructure-as-code/ansible; kubespray expects the
+# user to have passwordless sudo.
+ansible_user: ansible
+ansible_become: true
+# Disable the swap now instead of at the first kubelet start.
+disable_swap: true
+# kernel modules + sysctls kubespray sets: bridge-nf-call, ip_forward, overlay, br_netfilter
+# (kubeadm-prereqs in infrastructure-as-code/ansible does the same for the kubeadm path)
+override_system_hostname: false
+
+# --- etcd -------------------------------------------------------------------
+# Snapshot every 30 minutes to /var/backups/etcd on each control plane. A cluster whose
+# etcd has no snapshot is one bad `etcdctl defrag` away from a rebuild.
+etcd_backup_prefix: /var/backups/etcd/snapshot
+etcd_snapshot_count: 7
+
+# --- upgrade safety ---------------------------------------------------------
+# Drain one node at a time with a bounded timeout; a node that cannot drain must fail
+# the run instead of being skipped silently.
+drain_grace_period: 60
+drain_timeout: 180
+# Refuse to continue if a node has pods with local storage that would be lost: we want
+# the operator to see that, not the playbook to guess.
+skip_drain: []
