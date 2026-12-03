@@ -1,0 +1,73 @@
+# One-node Redis 7.4 — and the three questions that decide whether this is a cache or a database.
+#
+# Redis is not one product. What you configure it as decides the failure mode:
+#
+#   cache     maxmemory-policy allkeys-lru, persistence optional, data loss is acceptable
+#   queue     appendonly yes, noeviction, data loss is an incident
+#   sessions  persistence on, volatile-lru, a flush logs everyone out
+#
+# This file is configured as a CACHE (see README.md for the queue/session variants). Changing
+# the three settings below is the difference between "the pod restarted and the cache is cold"
+# and "the pod restarted and 40k jobs vanished".
+name: db-redis
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: redis-single
+    restart: unless-stopped
+    # AOF rewrite / RDB save on a large dataset takes time; SIGKILL mid-save leaves a partial
+    # file. 30s is enough for a graceful SHUTDOWN SAVE.
+    stop_grace_period: 30s
+
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+
+    environment:
+      TZ: ${TZ:-Asia/Tehran}
+
+    ports:
+      # Bound to loopback by default. A Redis port reachable from the network is the single
+      # most-exploited misconfiguration in this class of software - it is an unauthenticated
+      # remote code execution surface on old versions, and a full data dump on new ones.
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+
+    volumes:
+      - redis_data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+
+    # Sizing: `maxmemory` in redis.conf must be BELOW the container limit, not equal to it.
+    # Redis reports its own memory minus fragmentation; the kernel counts RSS. Setting them
+    # equal means the OOM killer wins before eviction starts, and the container dies instead
+    # of evicting.
+    deploy:
+      resources:
+        limits:
+          memory: ${REDIS_MEMORY_LIMIT:-1g}
+        reservations:
+          memory: 128m
+
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+    ulimits:
+      # Redis opens a client connection per client plus one per replica; the default 1024 is
+      # reached surprisingly quickly and the error is "ERR max number of clients reached",
+      # which reads like a client bug.
+      nofile: 65536
+
+    sysctls:
+      # Without this the kernel's default overcommit heuristic can refuse a fork() for a
+      # background save on a large dataset, and RDB "fails" under memory pressure with a
+      # message about the child process.
+      net.core.somaxconn: 511
+
+volumes:
+  redis_data:

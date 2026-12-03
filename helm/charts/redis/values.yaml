@@ -1,6 +1,17 @@
-# redis — cache and queues. Sentinel topology, persistence on, eviction policy stated.
+# redis — cache, queue or session store. Two topologies, one chart.
 #
 # Chart: bitnami/redis 20.6.1
+#
+# `architecture` is the deployment-shape decision, and it mirrors the two compose stacks:
+#
+#   standalone   1 pod. The VM equivalent of databases/single-node/redis. Correct when the
+#                dataset fits and a restart is a cold cache, not an outage.
+#   replication  1 primary + N replicas + sentinel sidecars (set below). The Kubernetes
+#                equivalent of databases/cluster/redis: a pod loss promotes a replica instead
+#                of taking writes down.
+#
+# The other decision - cache vs queue - is not a chart switch. It is `maxmemory-policy` plus
+# `appendonly`, and it is passed through in commonConfiguration below with both variants stated.
 architecture: replication
 replica:
   replicaCount: 2                 # 1 primary + 2 replicas; sentinel promotes one

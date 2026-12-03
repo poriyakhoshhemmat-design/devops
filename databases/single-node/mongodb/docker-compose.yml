@@ -1,0 +1,86 @@
+# One-node MongoDB 7.0 — configured as a **single-member replica set**, not a standalone.
+#
+# Why not `mongod --noauth --standalone`:
+#
+#   * multi-document transactions require a replica set (MongoDB 4.0+). A standalone cannot
+#     run them, and an application that "works" without them will not survive the move.
+#   * change streams (the usual way to react to writes) require a replica set.
+#   * retryable writes, and therefore drivers' automatic retry on a network blip, require it.
+#   * the oplog is what `mongodump --oplog` uses to produce a consistent snapshot of a live
+#     server. Without it, the only consistent backup is a stopped one.
+#
+# A one-member replica set gives all four, costs nothing, and means the day you add a second
+# node is a `rs.add()` rather than a migration.
+name: db-mongodb
+
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: mongodb-single
+    restart: unless-stopped
+    # WiredTiger checkpoints and the shutdown sequence need time; SIGKILL mid-checkpoint is a
+    # journal replay on next start at best, and a repair on an unclean filesystem at worst.
+    stop_grace_period: 60s
+
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --port
+      - "27017"
+      # Internal authentication between replica-set members. With one member it still has to
+      # be set, because the moment you add a second the handshake requires it - and adding it
+      # later means restarting with new keys, which is an election.
+      - --keyFile
+      - /etc/mongo/keyfile
+      - --auth
+
+    environment:
+      # The root user is created by scripts/init-replica.sh after the set is initiated: the
+      # first connection is allowed through the "localhost exception", and that window is
+      # closed by creating the user. An image-level MONGO_INITDB_ROOT_USERNAME would do it
+      # too, but then the credentials live in the compose file's environment, which is where
+      # secrets go to be read.
+      TZ: ${TZ:-Asia/Tehran}
+
+    ports:
+      # Loopback only. An internet-facing MongoDB without auth is the classic ransom target:
+      # the attacker drops your databases and leaves a `READ_ME_TO_RECOVER` collection.
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+
+    volumes:
+      - mongo_data:/data/db
+      - ./config/keyfile:/etc/mongo/keyfile:ro
+
+    # WiredTiger takes 50% of (RAM - 1GiB) by default and, on 7.0, is cgroup-aware - but
+    # "aware" still means it will happily claim half of a 2 GiB container while the journal
+    # and connections need the other half. The limit below is the one that matters; set
+    # cacheSizeGB explicitly in mongod.conf once the working set is known.
+    deploy:
+      resources:
+        limits:
+          memory: ${MONGO_MEMORY_LIMIT:-2g}
+        reservations:
+          memory: 256m
+
+    healthcheck:
+      # ping is unauthenticated, which is what a liveness probe should be: it tests the
+      # server, not the credentials. `db.adminCommand('ping')` on an authenticated uri would
+      # report a broken password as "database down".
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    ulimits:
+      # mongod warns at startup when these are low, and the failure it causes later is
+      # "Too many open files" under connection load.
+      nofile:
+        soft: 64000
+        hard: 64000
+      nproc: 64000
+
+volumes:
+  mongo_data:

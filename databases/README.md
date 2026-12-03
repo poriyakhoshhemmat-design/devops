@@ -9,10 +9,14 @@ databases/
 │   ├── postgresql/       Postgres 16
 │   ├── mysql/            MySQL 8.4 LTS
 │   ├── mariadb/          MariaDB 11.4 LTS
-│   └── mssql/            SQL Server 2022
+│   ├── mssql/            SQL Server 2022
+│   ├── redis/            7.4 — the cache/queue/session decision in three settings
+│   └── mongodb/          7.0 — a one-member replica set, because a standalone cannot do transactions
 ├── cluster/              multi-node HA, when the RPO/RTO actually demands it
 │   ├── postgres/         16 + streaming replication + Patroni/PgBouncer configs
-│   └── mariadb/          11.4 Galera 3-node + MaxScale/HAProxy
+│   ├── mariadb/          11.4 Galera 3-node + MaxScale/HAProxy
+│   ├── redis/            Sentinel: 3 data nodes + 3 sentinels, automatic failover
+│   └── mongodb/          3-member replica set: elections, w:majority, PSS vs PSA
 └── runbooks/             failover, node recovery, restore drills
 ```
 
@@ -41,6 +45,8 @@ on a checklist.
 | **MySQL 8.4** | [`single-node/mysql`](single-node/mysql) | the most common web-app database, huge ecosystem, mature replication | InnoDB only; `mysql_native_password` removed in 8.4 — old clients break |
 | **MariaDB 11.4** | [`single-node/mariadb`](single-node/mariadb) | MySQL-compatible, more storage engines, Galera built in, no Oracle licence question | not drop-in at the edges; `JSON` is an alias for `LONGTEXT` with a check |
 | **SQL Server 2022** | [`single-node/mssql`](single-node/mssql) | T-SQL applications, SSRS/SSIS, AD-integrated auth | 2 GB RAM floor, amd64-only image, licence cost, no free HA tier |
+| **Redis 7.4** | [`single-node/redis`](single-node/redis) · [`cluster/redis`](cluster/redis) | sub-millisecond reads, counters, queues, sessions, rate limits. One product, three configurations | it is a **product decision**: `allkeys-lru` (cache) vs `noeviction` + AOF (queue) vs `volatile-lru` (sessions). Getting it wrong loses jobs, not cache |
+| **MongoDB 7.0** | [`single-node/mongodb`](single-node/mongodb) · [`cluster/mongodb`](cluster/mongodb) | document model, flexible schema, horizontal sharding later, change streams | data-model discipline is *not* enforced: no schema means no constraint, and a poor shard key cannot be changed without a migration. Use a replica set even for one node |
 
 If the application already exists, the engine is decided. If it does not: **Postgres**
 unless a vendor, an existing team skill or a specific feature says otherwise.

@@ -1,0 +1,109 @@
+# Redis with Sentinel: three data nodes, three sentinels, automatic failover.
+#
+# This is NOT the same problem as single-node redis. There, the question is "cache or queue?".
+# Here it is "how do clients find the new primary after a failure?" - and there are two
+# different products that answer it:
+#
+#   Sentinel (this file)  one dataset, N copies, one writer. Clients ask Sentinel who the
+#                         primary is. Scaling is vertical.
+#   Cluster               the dataset is sharded across masters, each with replicas. Clients
+#                         are told which slot lives where. Scaling is horizontal, and any
+#                         multi-key operation across slots breaks.
+#
+# Sentinel first: it is what "Redis HA" almost always means, and it keeps every command and
+# every transaction working. Move to Cluster only when the working set or write rate no longer
+# fits one node - and expect to rewrite the key layout when you do.
+name: redis-sentinel
+
+x-redis-common: &redis-common
+  image: redis:7.4-alpine
+  restart: unless-stopped
+  stop_grace_period: 30s
+  ulimits:
+    nofile: 65536
+
+services:
+  redis-0:
+    <<: *redis-common
+    container_name: redis-0
+    # Primary by convention, not by configuration: Sentinel elects whoever is fittest, and a
+    # node that comes back after a failover rejoins as a replica. Do not hard-code "primary"
+    # anywhere except in the initial topology.
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_ROLE: primary
+    volumes:
+      - redis0_data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+
+  redis-1:
+    <<: *redis-common
+    container_name: redis-1
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_ROLE: replica
+      REDIS_PRIMARY_HOST: redis-0
+    volumes:
+      - redis1_data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+
+  redis-2:
+    <<: *redis-common
+    container_name: redis-2
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_ROLE: replica
+      REDIS_PRIMARY_HOST: redis-0
+    volumes:
+      - redis2_data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+
+  # --- sentinels ----------------------------------------------------------------
+  # Sentinel is a separate process that watches the data nodes and votes. It must be an odd
+  # number >= 3: a 2-sentinel setup cannot form a quorum after one failure, which is the exact
+  # moment you needed it.
+  #
+  # They are deliberately NOT co-located with the data nodes on the same host in production:
+  # a host failure that takes a Redis node and a sentinel leaves the remaining sentinels unable
+  # to form a quorum (2 of 3 required). Compose puts them together for a lab; the README lists
+  # the placement rule.
+  sentinel-0:
+    image: redis:7.4-alpine
+    container_name: sentinel-0
+    restart: unless-stopped
+    command: ["redis-sentinel", "/etc/sentinel/sentinel.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - ./config/sentinel.conf:/etc/sentinel/sentinel.conf:ro
+    depends_on: [redis-0]
+
+  sentinel-1:
+    image: redis:7.4-alpine
+    container_name: sentinel-1
+    restart: unless-stopped
+    command: ["redis-sentinel", "/etc/sentinel/sentinel.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - ./config/sentinel.conf:/etc/sentinel/sentinel.conf:ro
+    depends_on: [redis-0]
+
+  sentinel-2:
+    image: redis:7.4-alpine
+    container_name: sentinel-2
+    restart: unless-stopped
+    command: ["redis-sentinel", "/etc/sentinel/sentinel.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - ./config/sentinel.conf:/etc/sentinel/sentinel.conf:ro
+    depends_on: [redis-0]
+
+volumes:
+  redis0_data:
+  redis1_data:
+  redis2_data:

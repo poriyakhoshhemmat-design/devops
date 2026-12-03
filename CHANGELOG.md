@@ -125,6 +125,61 @@ negative test that stops a gate from becoming decorative.
 
 ---
 
+## 2026-12-02 — Redis and MongoDB, on VMs and on Kubernetes
+
+### Added — `databases/single-node/{redis,mongodb}`
+
+**Redis 7.4** as a *cache*, with the other two shapes documented in the same file: `queue`
+(`noeviction` + AOF) and `sessions` (`volatile-lru`). The three settings that decide which
+product you actually have are `maxmemory`, `maxmemory-policy` and `appendonly`, and the README
+says what each failure looks like: a cache that OOM-kills instead of evicting, a queue that
+silently drops jobs, a session store that logs everyone out on restart.
+
+**MongoDB 7.0** as a **one-member replica set**, not a standalone — because a standalone cannot
+run multi-document transactions, serve change streams, honour `retryWrites`, or produce a
+consistent `mongodump --oplog`. Same config surface as the cluster version, and adding a second
+node is one `rs.add()`.
+
+### Added — `databases/cluster/{redis,mongodb}`
+
+**Redis Sentinel**: 3 data nodes + 3 sentinels, quorum 2, `down-after 5s`, `failover-timeout
+180s`, `min-replicas-to-write` as the split-brain guard. The README states the Sentinel-vs-Cluster
+distinction that decides the key model (Cluster breaks multi-key operations across slots), and
+includes the drill: stop the primary, watch the sentinels agree on a new one, restart it and
+confirm it rejoins as a **replica** and does not reclaim the role.
+
+**MongoDB 3-member replica set**: PSS, not PSA — an arbiter is a vote, not a copy, and after one
+failure PSA leaves a single copy while `rs.status()` still says healthy. Covers `w:majority` +
+`j:true`, `readPreference`, priorities 2/1/1, the oplog window as the number that predicts a
+full resync, and `rs.stepDown()` as both the failover drill and the first step of an upgrade.
+
+Both come with a checker that fails loudly (`check-redis-ha.sh`, `check-replica.sh`): exactly
+one primary, replicas in sync, sentinels agreeing on the master, lag measured from oplog
+timestamps rather than from a dashboard.
+
+### Added — the Kubernetes form of the same decisions
+
+`helm/charts/mongodb` (new) and `helm/charts/redis` (extended): `architecture: standalone |
+replication | replicaset` is the deployment-shape decision, mirroring the compose split, and it
+is now stated explicitly in both values files instead of implied. MongoDB adds hard anti-affinity
+(three pods on one node is a replica set with one point of failure), a keyfile Secret you own
+rather than a chart-generated one, `persistence.keep: true` so `helm uninstall` is not a
+data-loss event, and a liveness probe that does *not* need credentials — a wrong Secret must not
+look like a dead database.
+
+`helmfile.yaml` now has 14 releases; mongodb sits in the same wave as redis.
+
+### What was validated, and what was not
+
+`docker compose config -q` on all four new stacks; `shellcheck -S warning` on the 7 new scripts
+(which caught my own `# shellcheck disable` directives sitting on a compound `set -a; . file; set
++da` line, where they do not attach); `check-charts.py` on 14 charts; `check-refs.py` at 628
+references. **Not executed**: the Redis and MongoDB images were not pulled here, so the failover
+drills in the two cluster READMEs are documented, not run. `docs/verification.md` says that in
+the same breath as the things that did run.
+
+---
+
 ## How entries are written
 
 One line for the change, one line for why when the why is not obvious, and the old name in

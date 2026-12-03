@@ -19,7 +19,8 @@ everything works is a repo whose claims are worth nothing.
 
 | Section | Executed | Evidence |
 |---|---|---|
-| `databases/single-node` | all four engines started and queried: PostgreSQL 16.4, MySQL 8.4.13, MariaDB 11.4.14, SQL Server 2022 CU28 | `select version()` output in each README; a real dump + `RESTORE VERIFYONLY` on MSSQL; `docker compose config` on all 8 stacks |
+| `databases/single-node` | all four engines started and queried: PostgreSQL 16.4, MySQL 8.4.13, MariaDB 11.4.14, SQL Server 2022 CU28 | `select version()` output in each README; a real dump + `RESTORE VERIFYONLY` on MSSQL; `docker compose config` on all 10 stacks |
+| `databases/*/redis`, `databases/*/mongodb` | `docker compose config` on all four new stacks; `shellcheck` on 7 scripts; the Helm values structurally checked | **not started**: the Redis and MongoDB images were not pulled in the authoring environment, so the configs are reviewed + model-validated, not run. The failover drills in both cluster READMEs (`redis-cli sentinel get-master-addr-by-name`, `rs.stepDown`) have not been executed here |
 | `kubernetes/manifests` | `kubeconform -strict -kubernetes-version 1.31.0` | 36 resources in 6 files: **Valid 36, Invalid 0**; CRD set: 14 found, 4 valid, 10 skipped (no public schema) |
 | `kubernetes/manifests` | every kustomization builds | 8 directories, `kustomize build` each |
 | `kubernetes/kubeadm` | `kubeadm config validate` with the **real v1.31.4 binary** | 3/3 configs ok; the gate was proved non-vacuous with a deliberately wrong v1beta3 field, which it rejected |

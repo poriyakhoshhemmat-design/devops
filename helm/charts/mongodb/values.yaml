@@ -1,0 +1,90 @@
+# mongodb — a replica set on Kubernetes, and the three settings that decide whether it is one.
+#
+# Chart: bitnami/mongodb 16.4.5
+#
+# `architecture` is the whole decision:
+#   standalone   one pod, no transactions, no change streams, no retryable writes. Fine for a
+#                CI fixture, wrong for anything an application depends on.
+#   replicaset   a StatefulSet with N members that elect a primary (what this file sets)
+#   sharded      config servers + mongos + shards. A data-model decision (shard key), not a
+#                scaling switch to flip later.
+architecture: replicaset
+
+# Three members, and the number matters: a replica set needs an odd majority to elect. Two
+# members cannot lose one; four spend a whole pod on nothing. Three is the minimum that
+# tolerates a pod loss and keeps `w:majority` satisfiable.
+replicaCount: 3
+
+image:
+  registry: nexus.lab.internal:5005
+  repository: bitnami/mongodb
+  # Pinned by digest at release time; a floating tag is an unannounced storage-engine change.
+  tag: 7.0.14-debian-12-r3
+
+auth:
+  enabled: true
+  # From Vault via External Secrets. A literal password here is a password in git, and the
+  # chart's own default would generate one into a Secret nobody can rotate.
+  existingSecret: mongodb-auth
+  existingSecretPasswordKey: mongodb-root-password
+
+# Keyfile for internal member authentication. The chart generates one when this is empty, and
+# that generated keyfile lives only in the cluster - so a pod that must be rebuilt from a
+# backup can rejoin only if the Secret survived. Pin it to a Secret you control.
+#   kubectl create secret generic mongodb-keyfile --from-literal=keyfile="$(openssl rand -base64 756)"
+existingKeyfileSecret: mongodb-keyfile
+
+persistence:
+  enabled: true
+  size: 50Gi
+  storageClass: local-path
+  # Retain the PVC when the StatefulSet is deleted: `helm uninstall` must not be a data-loss
+  # event. The pod that comes back finds its data, not an empty volume.
+  keep: true
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+# WiredTiger takes ~50% of (RAM - 1GiB) for its cache. On a 2Gi container that leaves ~1GiB for
+# the journal, connections and the OS page cache the checkpoint relies on. Set it explicitly
+# once the working set is known, so the cache does not silently change when the limit does.
+# (Passed through as extra command-line flags - the chart has no first-class field for it.)
+extraFlags:
+  - "--wiredTigerCacheSizeGB=0.75"
+
+# Write concern the chart's probes and the default connection string assume. `majority` is what
+# makes an acknowledged write durable across an election; `1` is a write a failover eats.
+# Set on the application side too - the driver's default is not this.
+#   mongodb://...?replicaSet=rs0&w=majority&readPreference=primary&retryWrites=true
+
+podAntiAffinityPreset: hard
+# Hard anti-affinity: two members on one node is one failure away from losing quorum, and the
+# scheduler will happily do it without this.
+
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+# Liveness without credentials: the probe must test the server, not the password. A wrong
+# Secret otherwise looks like a dead database and the kubelet restarts a healthy pod forever.
+livenessProbe:
+  enabled: true
+  tcpSocket:
+    port: mongodb
+
+readinessProbe:
+  enabled: true
+  exec:
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        [[ "$(mongosh --quiet --eval 'db.hello().isWritablePrimary || db.hello().secondary' 2>/dev/null)" == "true" ]]

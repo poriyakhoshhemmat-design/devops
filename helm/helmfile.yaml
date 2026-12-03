@@ -166,6 +166,24 @@ releases:
     wait: true
     atomic: true
 
+  # MongoDB replica set: a workload dependency, so it belongs with redis rather than with the
+  # operators in wave 3.
+  #
+  # The chart version is pinned exactly, but it was NOT rendered when this was written:
+  # charts.bitnami.com is unreachable from the authoring environment - the same block that
+  # left `redis` unrendered. Both are structurally checked by check-charts.py; neither has had
+  # its values.schema.json exercised, and docs/verification.md says so instead of implying
+  # otherwise.
+  - name: mongodb
+    namespace: mongodb
+    chart: bitnami/mongodb
+    version: 16.4.5
+    values:
+      - charts/mongodb/values.yaml
+      - environments/prod/values.yaml
+    wait: true
+    atomic: true
+
   # ---- wave 4: backup, then delivery ---------------------------------------
   - name: velero
     namespace: velero

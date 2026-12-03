@@ -1,0 +1,79 @@
+# Three-member MongoDB replica set: rs0 with mongo-1/2/3, keyfile auth, majority writes.
+#
+# Topology choice, and the one you should not skip past:
+#
+#   PSS (Primary-Secondary-Secondary)  two data copies + two voters. Survives one node loss and
+#                                      keeps full data redundancy. Costs 3x storage.
+#   PSA (Primary-Secondary-Arbiter)    one data copy + an arbiter that votes but stores nothing.
+#                                      Survives one node loss, but with NO data redundancy left.
+#                                      Only acceptable when the third host genuinely cannot
+#                                      store data - and then a backup is the only copy.
+#
+# This is PSS. An arbiter is a vote, not a copy: after a failure you are one disk away from
+# losing the database, and `rs.status()` looks perfectly healthy while that is true.
+name: mongodb-rs
+
+x-mongo-common: &mongo-common
+  image: mongo:7.0
+  restart: unless-stopped
+  stop_grace_period: 60s
+  command:
+    - mongod
+    - --replSet
+    - rs0
+    - --bind_ip_all
+    - --keyFile
+    - /etc/mongo/keyfile
+    - --auth
+  environment:
+    TZ: ${TZ:-Asia/Tehran}
+  ulimits:
+    nofile:
+      soft: 64000
+      hard: 64000
+    nproc: 64000
+
+services:
+  mongo-1:
+    <<: *mongo-common
+    container_name: mongo-1
+    ports:
+      - "127.0.0.1:${MONGO_PORT_1:-27017}:27017"
+    volumes:
+      - mongo1_data:/data/db
+      - ./config/keyfile:/etc/mongo/keyfile:ro
+    deploy:
+      resources:
+        limits:
+          memory: ${MONGO_MEMORY_LIMIT:-2g}
+
+  mongo-2:
+    <<: *mongo-common
+    container_name: mongo-2
+    ports:
+      - "127.0.0.1:${MONGO_PORT_2:-27018}:27017"
+    volumes:
+      - mongo2_data:/data/db
+      - ./config/keyfile:/etc/mongo/keyfile:ro
+    deploy:
+      resources:
+        limits:
+          memory: ${MONGO_MEMORY_LIMIT:-2g}
+
+  mongo-3:
+    <<: *mongo-common
+    container_name: mongo-3
+    ports:
+      - "127.0.0.1:${MONGO_PORT_3:-27019}:27017"
+    volumes:
+      - mongo3_data:/data/db
+      - ./config/keyfile:/etc/mongo/keyfile:ro
+    deploy:
+      resources:
+        limits:
+          memory: ${MONGO_MEMORY_LIMIT:-2g}
+
+volumes:
+  mongo1_data:
+  mongo2_data:
+  mongo3_data:
