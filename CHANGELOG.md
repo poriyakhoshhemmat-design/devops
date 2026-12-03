@@ -25,7 +25,7 @@ The convention: every entry says what changed and, when it matters, **what it re
 - **`docs/field-notes.md`** — 11 real failures from building the repo, each with symptom,
   cause, fix, and the gate that now catches it.
 - **`docs/decisions/`** — 8 ADRs, each listing the alternatives that were rejected and why.
-- **`docs/reading-paths.md`** — six paths by intent (reviewer, on-call, builder, air-gapped,
+- **`docs/reading-paths.md`** — six paths by intent (short version, on-call, builder, air-gapped,
   databases, security) instead of one giant table of contents.
 
 ### Changed — naming, because the old names lied

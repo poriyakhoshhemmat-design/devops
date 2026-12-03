@@ -6,8 +6,8 @@
 
 Eleven distinct areas: Kubernetes, Helm, databases, three observability stacks, DevSecOps,
 Nexus, object storage, Proxmox, Terraform/Ansible, CI templates. Each could be its own
-repository. The audience is a person — a hiring reviewer, or a colleague — deciding in a few
-minutes whether the work is real.
+repository. The audience is whoever picks this up next — a colleague taking over, or a
+future me who has forgotten why a decision was made.
 
 ## Decision
 

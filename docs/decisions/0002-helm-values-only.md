@@ -6,7 +6,7 @@
 
 13 production releases: ingress-nginx, cert-manager, external-secrets, Vault,
 kube-prometheus-stack, Loki, CloudNativePG, cass-operator, Altinity ClickHouse, Strimzi,
-Redis, Velero, Argo CD. The usual pattern in a "DevOps portfolio" is `helm create`-style
+Redis, Velero, Argo CD. The usual pattern in a demo repository is `helm create`-style
 vendored charts: the upstream chart copied into the repo and edited.
 
 ## Decision

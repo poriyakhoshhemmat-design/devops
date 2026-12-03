@@ -1,21 +1,23 @@
 # Reading paths
 
-442 files, 11 sections. Nobody reads it top to bottom, and nobody should. Pick the path that
+524 files, 13 sections. Nobody reads it top to bottom, and nobody should. Pick the path that
 matches why you are here — each is 3–6 files and about 20 minutes.
 
 ---
 
-## "I am reviewing this as a hiring manager" (~15 min)
+## The short version (~15 min)
 
-Read for the decisions, not the tutorials.
+The four pages that answer "what is this, and is it real": `verification.md` (executed vs
+reviewed, per section), `field-notes.md` (what broke and what changed), the ADRs (the
+rejected options), and the changelog (what replaced what).
 
 | # | File | What to look for |
 |---|---|---|
-| 1 | [`docs/verification.md`](verification.md) | the ledger: what was executed, what was only reviewed, what is blocked and why. Start here — it is the page that makes the rest trustworthy |
+| 1 | [`docs/verification.md`](verification.md) | the ledger: what was executed, what is only config review, what is blocked and why. Start here — it is the page that makes the rest trustworthy |
 | 2 | [`docs/field-notes.md`](field-notes.md) | 11 real failures from building this, each with the gate that now catches it |
 | 3 | [`docs/decisions/`](decisions/) | 8 decision records — especially 0002 (values-only Helm) and 0005 (stacked etcd): the rejected options are the content |
-| 4 | [`.gitlab-ci.yml`](../.gitlab-ci.yml) | the gates actually run, with comments on why two are `allow_failure` |
-| 5 | [`kubernetes/README.md`](../kubernetes/README.md) → [`../kubernetes/kubeadm/docs/09-troubleshooting.md`](../kubernetes/kubeadm/docs/09-troubleshooting.md) | depth check: this is what "I have operated this" reads like |
+| 4 | [`.gitlab-ci.yml`](../.gitlab-ci.yml) and [`.github/workflows/validate.yml`](../.github/workflows/validate.yml) | the gates actually run, with comments on why two are `allow-failure` |
+| 5 | [`kubernetes/README.md`](../kubernetes/README.md) → [`../kubernetes/kubeadm/docs/09-troubleshooting.md`](../kubernetes/kubeadm/docs/09-troubleshooting.md) | depth check: runbooks and failure modes, not feature lists |
 
 ---
 

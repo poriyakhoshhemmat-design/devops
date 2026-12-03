@@ -36,26 +36,20 @@ runbook, then the config it describes.
 
 > Prefer boring, documented, reproducible infrastructure over clever infrastructure.
 
-**Where to start, depending on why you are here:**
+**Start with these four, in this order:**
 
-| You are | Read | Time |
-|---|---|---|
-| reviewing this as a hiring manager | [`docs/verification.md`](docs/verification.md) → [`docs/field-notes.md`](docs/field-notes.md) → [`docs/decisions/`](docs/decisions) | 15 min |
-| on call, something is broken | [`docs/reading-paths.md`](docs/reading-paths.md#i-am-on-call-tonight-and-something-is-broken-5-min) → the runbook for your symptom | 5 min |
-| building this cluster | [`kubernetes/kubeadm/README.md`](kubernetes/kubeadm/README.md) → [`kubernetes/manifests/`](kubernetes/manifests) | 2 h |
-| checking whether a claim is real | [`docs/verification.md`](docs/verification.md) — executed / reviewed / blocked, per section | 10 min |
+| Read | What it answers |
+|---|---|
+| [`docs/verification.md`](docs/verification.md) | what was actually executed, what is only config review, and what is blocked — per section |
+| [`docs/field-notes.md`](docs/field-notes.md) | the failures found while building this, and the gate that now catches each one |
+| [`docs/decisions/`](docs/decisions) | why the design is what it is, including the options that were rejected |
+| [`CHANGELOG.md`](CHANGELOG.md) | what changed recently, and what it replaced |
 
-Two pages carry most of the credibility: **`docs/verification.md`** states what was
-actually executed and what is only config review (with the exact blocker), and
-**`docs/field-notes.md`** records 11 real failures from building this — each with the gate
-that now catches it. `docs/decisions/` holds 8 decision records written the way an ADR
-should be: the rejected option is the content.
+After that it is a menu: pick the section that matches the problem in front of you. Each
+section README stands alone and ends with the command that validates it.
 
-The checks are not a claim: `.gitlab-ci.yml` runs them on every push.
-
-Two more pages that say how this ages and how it is defended: [`docs/maintenance.md`](docs/maintenance.md)
-(the monthly/quarterly loop, and what "green" means) and [`SECURITY.md`](SECURITY.md) (what is
-in scope for a report, and which values in this repository look like secrets and are not).
+The loop that keeps this from rotting is in [`docs/maintenance.md`](docs/maintenance.md);
+reporting a problem is covered by [`SECURITY.md`](SECURITY.md).
 
 ## What's inside
 

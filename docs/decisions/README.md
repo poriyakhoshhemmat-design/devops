@@ -5,8 +5,8 @@ Short records of the choices that shaped this repository, in the form
 revisit it**.
 
 They exist because the interesting part of infrastructure is not what was built, it is what
-was rejected and why. A README can only show the result; these show the reasoning that a
-reviewer or an interviewer actually probes.
+was rejected and why. A README can only show the result; these show the reasoning — which is
+the part an incident review, a handover, or a design discussion actually needs.
 
 | # | Decision | Status |
 |---|---|---|
