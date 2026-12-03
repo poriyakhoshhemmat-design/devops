@@ -3,6 +3,22 @@
 Concrete checklists behind each line of the profile. Useful as a scope
 document for engagements and as my own definition of done.
 
+**This is a menu, not a target architecture.** Each section lists what a competent setup
+covers *for that choice*. You do not do all of them at once, and several are mutually
+exclusive by design:
+
+| If you pick | You do not also build |
+|---|---|
+| Kubernetes | the Swarm services in "Containers" — Swarm and Kubernetes are two answers to the same question |
+| PostgreSQL | the MariaDB Galera cluster — unless a second application genuinely needs MariaDB |
+| Compose/Compose+Swarm on a VM | ingress-nginx + cert-manager (Nginx on the host covers TLS), Helm releases, `kubectl drain` playbooks |
+| Zabbix only | Prometheus recording rules and SLO alerts — although host metrics and service metrics cover different things, one stack is often enough |
+| ELK for logs | Loki + Promtail as well; pick one log store per data class |
+
+The decision table in the root [README](../README.md#architecture) is the short version:
+orchestration, data, observability, secrets and ingress each have two options, and a project
+chooses one per layer.
+
 ## Linux & networking
 
 - Base hardening: SSH keys only, no root login, sudoers policy, unattended upgrades, sysctl/kernel tuning, swap & THP decisions

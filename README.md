@@ -4,7 +4,11 @@
 
 ### DevOps engineering monorepo — Linux · Containers & Orchestration · CI/CD · Observability · Database · Infrastructure as code
 
-*Five subsystems that run, with the runbooks that make them survivable — and one `make validate` that proves the configs still parse.*
+*Thirteen sections of building blocks, each with the runbooks that make it survivable — pick one option per layer, and one `make validate` proves the configs still parse.*
+
+**Read it as a menu, not a diagram of one deployment.** Swarm and Kubernetes are
+alternatives; PostgreSQL and MariaDB are alternatives. `## Architecture` below states which
+layer chooses what, and why.
 
 [![Linux](https://img.shields.io/badge/Linux-0b1f2a?style=for-the-badge&logo=linux&logoColor=white)](https://kernel.org)
 [![Docker](https://img.shields.io/badge/Docker-0b1f2a?style=for-the-badge&logo=docker&logoColor=2496ED)](https://docker.com)
@@ -77,29 +81,53 @@ in scope for a report, and which values in this repository look like secrets and
 
 ## Architecture
 
-How the pieces connect when all five are deployed:
+This repository is a **catalogue of building blocks**, not one giant stack. Nothing here is
+deployed together by default: most layers have alternatives, and a real project picks **one
+option per layer**.
 
-```mermaid
-flowchart LR
-    dev([Developer]) --> git[GitLab]
-    git --> ci[ci-templates<br/>lint · test · build · scan]
-    ci --> reg[(Registry)]
-    reg --> swarm[Docker Swarm]
-    reg --> k8s[Kubernetes<br/>kubernetes]
-    swarm --> pg[(PostgreSQL<br/>primary + standby)]
-    k8s --> pg
-    pg --> galera[(MariaDB Galera<br/>3 node)]
-    proxmox[proxmox<br/>PVE 3-node + Ceph + PBS] -.runs.-> swarm
-    proxmox -.runs.-> k8s
-    proxmox --> pg
-    iac[infrastructure-as-code<br/>terraform → VMs, ansible → hosts] -.provisions.-> proxmox
-    iac -.provisions.-> k8s
-    iac -.configures.-> obs[observability/prometheus-stack]
-    swarm -.metrics/logs.-> obs
-    k8s -.metrics/logs.-> obs
-    pg -.exporters.-> obs
-    obs --> oncall([Alertmanager → on-call])
+To be explicit about the two that are most often misread:
+
+- **Docker Swarm and Kubernetes are alternatives**, not stages of one pipeline. A project uses
+  one of them.
+- **PostgreSQL and MariaDB are alternatives**, not a chain. The Galera cluster is not "downstream
+  of" Postgres — it is what you pick instead of it when you need synchronous multi-writer
+  replication.
+
 ```
+        ┌────────────────────── shared substrate ──────────────────────┐
+        │ Proxmox + Ceph/PBS     ·   Nexus (packages + images)         │
+        │ Terraform provisions VMs   ·   Ansible configures hosts      │
+        │ GitLab CI: lint → test → scan → build → deploy               │
+        │ Zabbix (hosts, network)    ·   Prometheus + Grafana (svcs)   │
+        └──────────────────────────────┬───────────────────────────────┘
+                                       │
+                      one option per layer, per project
+                                       │
+   ┌───────────────────────────────────┴────────────────────────────────────┐
+   │                                                                        │
+   │  Stack A — one site, one team            Stack B — HA, multi-team      │
+   ├────────────────────────────────────────────────────────────────────────┤
+   │  runtime   Compose ──or── Swarm          Kubernetes (kubeadm HA)       │
+   │  ingress   Nginx on the VM              ingress-nginx + cert-manager   │
+   │  data      PostgreSQL ──or── MariaDB    PostgreSQL + Patroni           │
+   │            (single node)                ──or── MariaDB Galera          │
+   │  storage   ZFS / host volume            local-path + Velero            │
+   │  secrets   Ansible-managed .env         Vault + External Secrets      │
+   └────────────────────────────────────────────────────────────────────────┘
+```
+
+| Layer | Options in this repo | Choose by |
+|---|---|---|
+| Orchestration | [`kubernetes/`](kubernetes) · [`databases/…/compose`](databases/single-node) · `ci-templates/deploy-swarm` | one team, a handful of services → Compose/Swarm. Multiple teams, CRDs, operators, RBAC boundaries → Kubernetes |
+| Relational data | PostgreSQL (single or Patroni) · MariaDB (single or Galera) · MySQL · MSSQL | what the application already speaks, then: read scaling and streaming replication → PostgreSQL; synchronous multi-writer → Galera; an existing Windows/ERP stack → MSSQL |
+| Observability | Prometheus + Grafana · Zabbix · ELK | metrics and SLOs → Prometheus; hosts, SNMP and network gear → Zabbix; searchable long-retention logs → ELK. Running all three is a choice, not a requirement |
+| Secrets | Ansible-managed files · Vault + External Secrets | a single small host → Ansible. A cluster with many workloads and rotation → Vault |
+| Ingress / TLS | Nginx on the VM · ingress-nginx + cert-manager | with Compose/Swarm → Nginx and ACME on the host; with Kubernetes → the ingress controller and cert-manager |
+
+Every section applies on its own. `kubernetes/manifests/` does not assume MariaDB exists;
+`databases/cluster/` does not assume a cluster orchestrator. The dependency that *is* real is
+the substrate: everything is provisioned by [`infrastructure-as-code/`](infrastructure-as-code)
+and pulls its images and packages from [`nexus/`](nexus).
 
 ## Quick start
 
