@@ -26,7 +26,7 @@ everything works is a repo whose claims are worth nothing.
 | `kubernetes/kubeadm` | `kubeadm config validate` with the **real v1.31.4 binary** | 3/3 configs ok; the gate was proved non-vacuous with a deliberately wrong v1beta3 field, which it rejected |
 | `kubernetes/kubespray` | `check-offline-contract.py` | 6 repos, 7 nginx listeners, 5 `*_image_repo` vars agree across three files |
 | `kubernetes/kubespray` | `mirror-to-nexus.sh --dry-run` | prints the exact `skopeo copy` commands; port parsing bug found and fixed (see `field-notes.md`) |
-| `helm/` | `helm template` against the **real upstream charts** | 12 of 13 releases render: ingress-nginx 20, cert-manager 53, external-secrets 31, kube-prometheus-stack 126, vault 21, cloudnative-pg 21, altinity 15, strimzi 20, velero 14, loki 18, argocd 66, cass-operator 14 |
+| `helm/` | `helm template` against the **real upstream charts** | 12 of 14 releases render: ingress-nginx 20, cert-manager 53, external-secrets 31, kube-prometheus-stack 126, vault 21, cloudnative-pg 21, altinity 15, strimzi 20, velero 14, loki 18, argocd 66, cass-operator 14. `redis` and `mongodb` are **not** rendered — `charts.bitnami.com` is unreachable from here |
 | `observability/prometheus-stack` | `promtool check config` + rules | 21 rules parse; compose config valid |
 | `observability/zabbix` | 34 server parameters cross-checked against 7.0's documented set; `check-configs.py` | agent/compose consistency, API onboarding scripts dry-run |
 | `observability/elk-stack` | `check-configs.py` (ILM, template, pipeline) | static only — see **blocked** below |
@@ -37,8 +37,8 @@ everything works is a repo whose claims are worth nothing.
 | `gcp/` | `tofu validate` (real `google` provider 6.x) on the composition and the network module; `check-org-policies.py`; `tofu fmt -check` | same, plus: 6 org policy documents use known constraint ids and none of the critical ones is shipping in `dryRun` |
 | `proxmox/` | `check-configs.sh` | 58 static checks over HA/firewall/PBS/WireGuard/storage configs |
 | `infrastructure-as-code` | `ansible-playbook --syntax-check`, `tofu validate` | every playbook parses; terraform validates |
-| whole repo | `shellcheck -S warning` | 54 scripts, **0 findings** |
-| whole repo | `scripts/check-refs.py` | 417 references across 145 markdown files resolve — 113 were broken the first time it ran (see `field-notes.md` #11) |
+| whole repo | `shellcheck -S warning` | 65 scripts, **0 findings** |
+| whole repo | `scripts/check-refs.py` | 648 references across 190 markdown files resolve — 113 were broken the first time it ran (see `field-notes.md` #11) |
 
 ## Reviewed only
 
