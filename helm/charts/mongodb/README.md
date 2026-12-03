@@ -38,7 +38,7 @@ PVC, and an application that discovers the limitation during its first refund fl
 
 ## Values vs the compose stack
 
-| | `databases/cluster/mongodb` (compose) | this chart |
+| | `nosql/cluster/mongodb` (compose) | this chart |
 |---|---|---|
 | members | 3 containers, keyfile on disk | 3 pods in a StatefulSet, keyfile in a Secret |
 | auth | admin user created once by a script | `existingSecret` from Vault, chart-managed user |

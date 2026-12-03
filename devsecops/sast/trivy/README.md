@@ -106,7 +106,8 @@ misconfigurations:
   - id: DS002
     paths:
       - "observability/prometheus-stack/docker-compose.yml"
-      - "databases/*/*/docker-compose.yml"
+      - "relational/*/*/docker-compose.yml"
+      - "nosql/*/*/docker-compose.yml"
     statement: "lab templates: image tags are placeholders by design"
     expired_at: 2027-06-30
 ```

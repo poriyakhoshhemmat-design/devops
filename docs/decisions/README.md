@@ -18,6 +18,7 @@ the part an incident review, a handover, or a design discussion actually needs.
 | [0006](0006-kubeadm-and-kubespray.md) | keep both install paths, documented differently | accepted |
 | [0007](0007-manifests-named-by-concern.md) | manifests named by concern, not by environment | accepted |
 | [0008](0008-dated-path-scoped-suppressions.md) | scan suppressions are dated and path-scoped | accepted |
+| [0009](0009-relational-vs-nosql.md) | relational and nosql are two sections, not one `databases/` | accepted, partly supersedes 0004 |
 
 The pattern in every one of these: the rejected option was cheaper today. That is usually
 why it was rejected.

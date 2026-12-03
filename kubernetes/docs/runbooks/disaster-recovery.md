@@ -66,9 +66,10 @@ bad situation worse: remove the old member IDs first (`member list`,
 
 ## What is NOT in this repo's DR scope
 
-- **Application data**: engines live in `databases/` — single-node stacks in
-  `databases/single-node/`, HA topologies in `databases/cluster/`.
-  Their restore is independent of etcd and usually the longer outage.
+- **Application data**: engines live in [`relational/`](../../../relational) — single-node stacks
+  in `relational/single-node/`, HA topologies in `relational/cluster/` — and in
+  [`nosql/`](../../../nosql) for Redis and MongoDB. Their restore is independent of etcd and
+  usually the longer outage: `relational/runbooks/restore-drill.md` is the procedure.
 - **Certificates**: a restored cluster keeps `/etc/kubernetes/pki`. If those are
   lost, `kubeadm init phase certs all` regenerates them, but every kubeconfig
   and service account token in the cluster is now invalid.

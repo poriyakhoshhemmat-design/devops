@@ -122,7 +122,7 @@ spec:
             summary: "shop-api: less than 95% of requests are under 300ms"
             description: >-
               Current proportion within SLO: {{ $value | humanizePercentage }}.
-              Check database latency first (databases/cluster/postgres), then the
+              Check database latency first (relational/cluster/postgres), then the
               ingress upstream timeout.
             runbook_url: "https://github.com/poriyakhoshhemmat-design/devops/blob/main/kubernetes/docs/runbooks/first-responder.md"
 

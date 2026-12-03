@@ -62,7 +62,9 @@ a *snapshot of a moving target* — the right answer for a queue is a durable st
 
 ## Related
 
-- [`../mariadb`](../mariadb), [`../postgresql`](../postgresql) — when the data must survive.
+- [`../../../relational/single-node/mariadb`](../../../relational/single-node/mariadb) and
+  [`../../../relational/single-node/postgresql`](../../../relational/single-node/postgresql) —
+  when the data must survive without a source of truth behind it.
 - [`cluster/redis`](../../cluster/redis) — the same product with Sentinel and failover, which
   is a different problem (availability) from this one (capacity and eviction).
 - [`helm/charts/redis`](../../../helm/charts/redis) — the same decisions as Kubernetes values.

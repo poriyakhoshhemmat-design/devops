@@ -180,6 +180,32 @@ the same breath as the things that did run.
 
 ---
 
+## 2026-12 — `databases/` became `relational/` and `nosql/`
+
+**Renamed and split.** `databases/` argued two opposing things in one README ("the schema is a
+feature" and "there is no schema, the application owns the invariants") and its engine table
+mixed two different questions — which engine, and which data model. It is now two sections:
+[`relational/`](relational) (Postgres, MySQL, MariaDB, SQL Server — schema is the feature) and
+[`nosql/`](nosql) (Redis, MongoDB — schema is the application's problem). The topology split
+from [ADR 0004](docs/decisions/0004-databases-split-by-topology.md) survives inside each; the split
+itself is [ADR 0009](docs/decisions/0009-relational-vs-nosql.md).
+
+Paths moved: every engine directory kept its name and moved one level under a new parent
+(`relational/single-node/postgresql`, `nosql/cluster/redis`, …). **Nothing was re-created**:
+compose project names were
+pinned from the first commit (`db-postgres`, `pg-ha`, `mariadb-galera`, `db-redis-*`), so every
+volume kept its identity through the move — the one thing that would have made this rename
+expensive.
+
+What the split bought: each section README now makes a single argument, the "does this data have
+a shape I can write down?" question is asked where it belongs, and the nosql section can state
+plainly that **neither Redis nor MongoDB is a system of record by default** without qualifying
+it in the same breath as Postgres.
+
+Gates after the move: `docker compose config -q` on all 10 stacks, `shellcheck` on 39 scripts,
+`promtool` on the 21 rules, `check-charts` 14/14, `check-refs` 641 references across 189
+markdown files, 0 broken.
+
 ## How entries are written
 
 One line for the change, one line for why when the why is not obvious, and the old name in

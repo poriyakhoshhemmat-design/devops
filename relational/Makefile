@@ -2,8 +2,8 @@ SHELL := /bin/bash
 # --env-file: compose looks for .env next to the compose file, not at the repo root.
 COMPOSE_PG := docker compose --env-file .env -f cluster/postgres/docker-compose.yml
 COMPOSE_GALERA := docker compose --env-file .env -f cluster/mariadb/docker-compose.yml
-SINGLE := postgresql mysql mariadb mssql redis mongodb
-CLUSTER := postgres mariadb redis mongodb
+SINGLE := postgresql mysql mariadb mssql
+CLUSTER := postgres mariadb
 PROMTOOL ?= promtool
 SHELLCHECK ?= shellcheck
 
@@ -31,7 +31,7 @@ validate-compose: ## compose model for every stack
 	@for db in $(SINGLE); do \
 		(cd single-node/$$db && test -f .env || cp .env.example .env; \
 		 docker compose config -q && echo "  single-node/$$db: ok") || exit 1; done
-	@for db in redis mongodb; do \
+	@for db in $(CLUSTER); do \
 		(cd cluster/$$db && test -f .env || cp .env.example .env; \
 		 docker compose config -q && echo "  cluster/$$db: ok") || exit 1; done
 

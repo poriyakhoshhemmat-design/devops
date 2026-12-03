@@ -30,7 +30,7 @@ Go to the runbook, not the design doc.
 | cluster/API problem | [`kubernetes/docs/runbooks/first-responder.md`](../kubernetes/docs/runbooks/first-responder.md) |
 | a node will not drain | [`kubernetes/docs/runbooks/node-drain.md`](../kubernetes/docs/runbooks/node-drain.md) |
 | etcd is down or out of space | [`kubernetes/kubeadm/docs/04-etcd.md`](../kubernetes/kubeadm/docs/04-etcd.md) → [`../kubernetes/kubeadm/scripts/06-etcd-restore.sh`](../kubernetes/kubeadm/scripts/06-etcd-restore.sh) |
-| database failover / node recovery | [`databases/runbooks/`](../databases/runbooks/) |
+| database failover / node recovery | [`relational/runbooks/`](../relational/runbooks/) |
 | storage pool full / OSD down | [`proxmox/storage/runbooks/`](../proxmox/storage/runbooks/) |
 | object storage node or site loss | [`object-storage/silo/runbooks/`](../object-storage/silo/runbooks/) |
 | alerting/queue backlog | [`observability/zabbix/runbooks/`](../observability/zabbix/runbooks/) or [`observability/prometheus-stack`](../observability/prometheus-stack) |
@@ -66,13 +66,15 @@ Go to the runbook, not the design doc.
 
 ## "I want to see the databases work" (~30 min)
 
-1. [`databases/README.md`](../databases/README.md) — the topology decision (0004)
-2. [`databases/single-node/postgresql/README.md`](../databases/single-node/postgresql/README.md)
+1. [`relational/README.md`](../relational/README.md) — the topology decision (single node vs cluster), and why the schema is the feature
+2. [`relational/single-node/postgresql/README.md`](../relational/single-node/postgresql/README.md)
    — the one with a real `select version()` from a live container
-3. [`databases/single-node/mssql/README.md`](../databases/single-node/mssql/README.md) — the
+3. [`relational/single-node/mssql/README.md`](../relational/single-node/mssql/README.md) — the
    `CHECK_POLICY` password gotcha that cost a debugging cycle (`field-notes.md` #7)
-4. [`databases/cluster/README.md`](../databases/cluster/README.md) — when a cluster is
+4. [`relational/cluster/README.md`](../relational/cluster/README.md) — when a cluster is
    justified, and Patroni/Galera with their runbooks
+5. [`nosql/README.md`](../nosql/README.md) — the other trade: Redis as a cache vs a queue, and
+   why MongoDB should be a replica set even with one node
 
 ---
 

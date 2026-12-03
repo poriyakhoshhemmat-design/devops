@@ -25,7 +25,7 @@ design, the failure modes, how it is validated).
 
 ## Consequences
 
-Good: the cross-references are real (`helm/` deploys what `databases/` defines; the Nexus
+Good: the cross-references are real (`helm/` deploys what `relational/` and `nosql/` define; the Nexus
 proxy contract is checked against the kubeadm and kubespray inventories). One `validate`
 entry point, one CI pipeline, one changelog.
 

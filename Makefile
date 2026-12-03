@@ -10,7 +10,8 @@ ZBX := observability/zabbix
 ELK := observability/elk-stack
 K8S := kubernetes
 CI := ci-templates
-DB := databases
+DB := relational
+NOSQL := nosql
 IAC := infrastructure-as-code
 PROX := proxmox
 SILO := object-storage/silo
@@ -43,13 +44,14 @@ validate-observability: ## compose model, prometheus config + rules, dashboard, 
 	@shellcheck --severity=warning $(OBS)/scripts/*.sh && echo "  shellcheck: ok"
 	@$(OBS)/scripts/gen-alertmanager.sh >/dev/null 2>&1 && echo "  alertmanager render: ok"
 
-validate-db: ## compose model (both stacks + profile), 21 rules, scripts
+validate-db: ## relational: compose model (both stacks + profile), 21 rules, scripts
 	@test -f $(DB)/.env || cp $(DB)/.env.example $(DB)/.env
-	@docker compose --env-file $(DB)/.env -f $(DB)/postgres/docker-compose.yml config -q && echo "  postgres compose: ok"
-	@docker compose --env-file $(DB)/.env -f $(DB)/mariadb/docker-compose.yml config -q && echo "  galera compose: ok"
-	@docker compose --env-file $(DB)/.env -f $(DB)/mariadb/docker-compose.yml --profile proxy config -q && echo "  galera proxy profile: ok"
-	@$(PROMTOOL) check rules $(DB)/postgres/alerts.yml $(DB)/mariadb/alerts.yml | grep -E "SUCCESS|FAILED"
-	@shellcheck --severity=warning $(DB)/postgres/scripts/*.sh $(DB)/postgres/init/*.sh $(DB)/mariadb/scripts/*.sh && echo "  shellcheck: ok"
+	@docker compose --env-file $(DB)/.env -f $(DB)/cluster/postgres/docker-compose.yml config -q && echo "  postgres compose: ok"
+	@docker compose --env-file $(DB)/.env -f $(DB)/cluster/mariadb/docker-compose.yml config -q && echo "  galera compose: ok"
+	@docker compose --env-file $(DB)/.env -f $(DB)/cluster/mariadb/docker-compose.yml --profile proxy config -q && echo "  galera proxy profile: ok"
+	@$(PROMTOOL) check rules $(DB)/cluster/postgres/alerts.yml $(DB)/cluster/mariadb/alerts.yml | grep -E "SUCCESS|FAILED"
+	@shellcheck --severity=warning $(DB)/cluster/postgres/scripts/*.sh $(DB)/cluster/postgres/init/*.sh $(DB)/cluster/mariadb/scripts/*.sh && echo "  shellcheck: ok"
+	@$(MAKE) -C $(NOSQL) validate >/dev/null && echo "  nosql: compose model + shellcheck ok"
 
 validate-helm: ## values/README/registry/pin checks; renders against real charts when helm+network allow
 	@python3 $(HELM)/scripts/check-charts.py

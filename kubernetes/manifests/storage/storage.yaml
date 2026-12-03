@@ -46,7 +46,7 @@ spec:
 ---
 # Snapshot class + snapshot. Both are CRDs from external-snapshotter (shipped by the
 # CSIDriver). A snapshot is crash-consistent per volume, NOT application-consistent:
-# quiesce the database first, or use its own backup tool (see databases/).
+# quiesce the database first, or use its own backup tool (see relational/ and nosql/).
 apiVersion: snapshot.storage.k8s.io/v1
 kind: VolumeSnapshotClass
 metadata:

@@ -1,6 +1,8 @@
 # 0004 — databases split by topology, not by engine
 
-**Status:** accepted · **Date:** 2026-12
+**Status:** accepted · **Date:** 2026-12 · **Partly superseded by:** [0009](0009-relational-vs-nosql.md)
+(the topology split below still holds — `single-node/` vs `cluster/` — but it now lives inside
+`relational/` and `nosql/` rather than one `databases/` directory)
 
 ## Context
 
@@ -25,7 +27,7 @@ own tuning, its own gotcha list.
 ## Consequences
 
 Good: the first question a reader asks — "single node or cluster?" — maps directly to the
-tree, and `databases/README.md` can say "you probably want this" without hedging.
+tree, and `relational/README.md` can say "you probably want this" without hedging.
 
 Good: the split forced a real argument into writing rather than leaving it implicit:
 **cluster only when a timed restore no longer fits the RTO.** That sentence now heads the
@@ -40,6 +42,6 @@ MariaDB). The single-node README lists all four engines for exactly this reason.
 
 ## Related
 
-`databases/README.md` (the decision table), `databases/single-node/*/README.md` (per-engine
+`relational/README.md` (the decision table), `relational/single-node/*/README.md` (per-engine
 tuning and gotchas — including the SQL Server `CHECK_POLICY` password rule from
 `docs/field-notes.md` #7).

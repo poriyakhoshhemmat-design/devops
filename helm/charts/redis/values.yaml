@@ -4,10 +4,10 @@
 #
 # `architecture` is the deployment-shape decision, and it mirrors the two compose stacks:
 #
-#   standalone   1 pod. The VM equivalent of databases/single-node/redis. Correct when the
+#   standalone   1 pod. The VM equivalent of nosql/single-node/redis. Correct when the
 #                dataset fits and a restart is a cold cache, not an outage.
 #   replication  1 primary + N replicas + sentinel sidecars (set below). The Kubernetes
-#                equivalent of databases/cluster/redis: a pod loss promotes a replica instead
+#                equivalent of nosql/cluster/redis: a pod loss promotes a replica instead
 #                of taking writes down.
 #
 # The other decision - cache vs queue - is not a chart switch. It is `maxmemory-policy` plus

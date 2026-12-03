@@ -1,24 +1,26 @@
-# databases — engines, topologies, and the drills that prove they work
+# relational — engines with a schema, and the drills that prove they work
 
-This section is the data layer. Two things live here, deliberately in separate
-directories:
+The data layer where the shape of the data is knowable in advance: tables, constraints,
+transactions, joins. Everything in this section assumes the schema is a **feature** — it
+rejects the bad row, it enforces the foreign key, and it makes a restore a known quantity.
 
 ```
-databases/
+relational/
 ├── single-node/          one container, one volume, one host — the default
 │   ├── postgresql/       Postgres 16
 │   ├── mysql/            MySQL 8.4 LTS
 │   ├── mariadb/          MariaDB 11.4 LTS
-│   ├── mssql/            SQL Server 2022
-│   ├── redis/            7.4 — the cache/queue/session decision in three settings
-│   └── mongodb/          7.0 — a one-member replica set, because a standalone cannot do transactions
+│   └── mssql/            SQL Server 2022
 ├── cluster/              multi-node HA, when the RPO/RTO actually demands it
 │   ├── postgres/         16 + streaming replication + Patroni/PgBouncer configs
-│   ├── mariadb/          11.4 Galera 3-node + MaxScale/HAProxy
-│   ├── redis/            Sentinel: 3 data nodes + 3 sentinels, automatic failover
-│   └── mongodb/          3-member replica set: elections, w:majority, PSS vs PSA
+│   └── mariadb/          11.4 Galera 3-node + MaxScale/HAProxy
 └── runbooks/             failover, node recovery, restore drills
 ```
+
+The other half of the data layer is [`../nosql/`](../nosql) — Redis and MongoDB, where the
+dogma is the opposite (no schema, and the application owns the invariants). Pick the section by
+the question you are answering, not by fashion: "does this data have a shape I can write down,
+and do I need the database to enforce it?" If yes, this is the section.
 
 ## Choose the topology before choosing the engine
 
@@ -45,8 +47,9 @@ on a checklist.
 | **MySQL 8.4** | [`single-node/mysql`](single-node/mysql) | the most common web-app database, huge ecosystem, mature replication | InnoDB only; `mysql_native_password` removed in 8.4 — old clients break |
 | **MariaDB 11.4** | [`single-node/mariadb`](single-node/mariadb) | MySQL-compatible, more storage engines, Galera built in, no Oracle licence question | not drop-in at the edges; `JSON` is an alias for `LONGTEXT` with a check |
 | **SQL Server 2022** | [`single-node/mssql`](single-node/mssql) | T-SQL applications, SSRS/SSIS, AD-integrated auth | 2 GB RAM floor, amd64-only image, licence cost, no free HA tier |
-| **Redis 7.4** | [`single-node/redis`](single-node/redis) · [`cluster/redis`](cluster/redis) | sub-millisecond reads, counters, queues, sessions, rate limits. One product, three configurations | it is a **product decision**: `allkeys-lru` (cache) vs `noeviction` + AOF (queue) vs `volatile-lru` (sessions). Getting it wrong loses jobs, not cache |
-| **MongoDB 7.0** | [`single-node/mongodb`](single-node/mongodb) · [`cluster/mongodb`](cluster/mongodb) | document model, flexible schema, horizontal sharding later, change streams | data-model discipline is *not* enforced: no schema means no constraint, and a poor shard key cannot be changed without a migration. Use a replica set even for one node |
+
+Redis and MongoDB live in [`../nosql/`](../nosql) — they are a different trade, not a different
+flavour of this one.
 
 If the application already exists, the engine is decided. If it does not: **Postgres**
 unless a vendor, an existing team skill or a specific feature says otherwise.
@@ -68,7 +71,7 @@ Every single-node compose binds to `127.0.0.1` only. A database port published o
 ## Quick start — one engine, one command
 
 ```bash
-cd databases/single-node/postgresql
+cd relational/single-node/postgresql
 cp .env.example .env && $EDITOR .env        # set a password, not 'changeme'
 docker compose up -d && docker compose ps   # wait for (healthy)
 docker compose exec db psql -U app -d app -c 'select version();'

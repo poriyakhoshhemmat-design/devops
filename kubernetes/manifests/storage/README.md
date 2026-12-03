@@ -53,7 +53,7 @@ volume. Two caveats that cost real outages:
 what replaces "the backup is a `cp` of a mounted live filesystem", which is not a backup.
 A snapshot is crash-consistent per volume, **not** application-consistent: for a database
 you still quiesce it (or use the database's own backup tool — which is what
-`databases/` does, and why `pgBackRest` exists).
+`relational/` does, and why `pgBackRest` exists).
 
 ## What to check before trusting a volume
 

@@ -7,7 +7,7 @@ filesystem backup.
 
 | Covers | Does not cover |
 |---|---|
-| Kubernetes objects in a namespace (Deployments, ConfigMaps, Secrets) | application-consistent database dumps — use the engine's own tool (`databases/`, CNPG) |
+| Kubernetes objects in a namespace (Deployments, ConfigMaps, Secrets) | application-consistent database dumps — use the engine's own tool (`relational/`, `nosql/`, CNPG) |
 | PVC contents via CSI snapshot or filesystem copy | etcd itself — that is `kubernetes/kubespray`'s etcd snapshots |
 | cluster-scoped objects (CRDs, ClusterRoles) if asked | a whole-cluster rebuild: restore order matters |
 

@@ -130,7 +130,7 @@ policy requirements` on `ChangeMe-App-Pass` — 18 characters, upper, lower, dig
 contain the **login name**. The login was `app`; the password contained `App`.
 
 **Fix.** Renamed the password, and the gotcha is now a row in the MSSQL section's table plus
-a comment in `databases/single-node/mssql/init/01-init.sql`.
+a comment in `relational/single-node/mssql/init/01-init.sql`.
 
 **Gate.** The stack is started in the verification run; a refusal to boot is not something a
 compose config check can catch.
@@ -139,7 +139,7 @@ compose config check can catch.
 
 ## 8. A runbook told the operator to restore into a volume that does not exist
 
-**Symptom.** Reading `databases/runbooks/restore-drill.md`: `docker run -v db-ha_mariadb2_data:...`
+**Symptom.** Reading `relational/runbooks/restore-drill.md`: `docker run -v db-ha_mariadb2_data:...`
 — and `docker volume ls` shows `mariadb-galera_mariadb2_data`.
 
 **What it was.** The compose project name was pinned (`mariadb-galera`) precisely so that
