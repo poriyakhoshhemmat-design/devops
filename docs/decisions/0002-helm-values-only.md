@@ -27,8 +27,8 @@ upstream defaults, each with a comment naming the failure it prevents.
 ## Consequences
 
 Good: upgrading is one version string, reviewed as a one-line diff. The reason for each
-non-default is in the same file as the value. `check-charts.py` fails a chart with no Nexus
-registry reference or fewer than five real settings — i.e. a chart added without thinking.
+non-default is in the same file as the value, so a reviewer sees the decision and not just
+the diff.
 
 Bad: **you cannot patch a chart bug in place.** If an upstream template is wrong, the options
 are a fork, a post-renderer, or waiting. So far only the first has been needed zero times —

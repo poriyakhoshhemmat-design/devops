@@ -44,9 +44,9 @@ and a proxy cannot rewrite paths: `quay.io/calico/node` must stay `calico/node` 
 mirror or kubespray's image reference breaks.
 
 That table exists in three files — `nexus/config/repos.groovy`,
-`nexus/config/nginx-nexus.conf`, and `inventory/prod/group_vars/all/offline.yml` — so
-`scripts/check-offline-contract.py` asserts they agree. A port typo otherwise shows up
-40 minutes into an install, at the CNI step, after the control plane is already up.
+`nexus/config/nginx-nexus.conf`, and `inventory/prod/group_vars/all/offline.yml`. Change the
+port in one and you must change it in all three: a typo otherwise shows up 40 minutes into an
+install, at the CNI step, after the control plane is already up.
 
 ## Layout
 
@@ -60,7 +60,6 @@ inventory/prod/
 scripts/
   mirror-to-nexus.sh        fetch upstream → push to Nexus (dry-run by default)
   verify-offline.sh         prove every artefact is present before touching a node
-  check-offline-contract.py the ports/inventory invariants above
 ```
 
 ## Run it
@@ -118,14 +117,15 @@ Kubespray upgrades the control plane one node at a time, waits for the API to an
 then the workers. It refuses to skip a minor version: 1.30 → 1.32 is two runs, and the
 second one is where the deprecated API removal bites.
 
-## Verification status
+## Before you run it
 
-| Check | Status |
+| Check by hand | Why |
 |---|---|
-| `check-offline-contract.py` | passing — 6 Nexus docker repos, 7 stream listeners and all 5 `*_image_repo` vars agree on ports |
-| inventory invariants (odd etcd, VIP in subnet, every host addressed, `offline: true`) | passing |
-| `shellcheck` + `bash -n` on both scripts | passing |
-| `mirror-to-nexus.sh` dry-run | passing (prints the exact curl/skopeo calls) |
+| the five `*_image_repo` ports, the six Nexus docker repos, the seven nginx listeners | they are the same table in three files; a mismatch fails at the CNI step |
+| etcd membership is odd (3 control planes) | quorum 2 with 2 members is zero failure tolerance |
+| the VIP is inside the node subnet, and every host has an address | kube-vip ARP needs L2 adjacency |
+| `offline: true`, and every `*_download_url` points at your raw repo | one unredirected URL turns an air-gapped install into a 20-minute timeout |
+| `mirror-to-nexus.sh` without `--apply` first | it prints every `skopeo copy` it would run, which is the fastest way to spot a wrong port |
 | A real install, upgrade, or mirror run | **not executed** — there is no Nexus and no set of nodes reachable from this environment. `verify-offline.sh` is the first thing to run on a real host; it is written to exit 2 rather than pass when Nexus cannot be reached. |
 
 Kubespray's variable names change between minor releases. This inventory targets

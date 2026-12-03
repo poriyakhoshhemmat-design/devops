@@ -57,11 +57,12 @@ fits the RTO, not because "HA" is on a checklist.
   [`helm/charts`](../helm/charts), and the wide-column / columnar / log-store reasons are
   different products with different guarantees.
 
-## Verify
+## Run one
 
 ```bash
-make validate          # compose model for all four stacks + shellcheck, nothing started
-cd single-node/redis && docker compose up -d && ./../scripts/...   # see each README
+cd single-node/redis && docker compose up -d --wait   # then: redis-cli -a "$REDIS_PASSWORD" ping
+cd cluster/redis     && docker compose up -d          # 3 data nodes + 3 sentinels
+cd cluster/mongodb   && docker compose up -d          # then run scripts/init-replica.sh once
 ```
 
 Each README ends with its own verification block, and the two cluster stacks ship a checker that

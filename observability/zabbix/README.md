@@ -39,8 +39,9 @@ open http://localhost:8080    # Admin / zabbix (change it immediately)
 make status               # container health + server version + queue
 ```
 
-`make validate` runs the offline checks (compose model, server config, template
-YAML, shellcheck) without pulling a single image.
+The server and agent configs are worth reading before the first start: the cache sizes and
+the `StartPollers`/`StartPreprocessors` pair are what decide whether the poller keeps up at
+34 parameters per host, and they are the two settings people leave at default.
 
 ## Contents
 
@@ -94,12 +95,10 @@ the trigger logic and the acknowledgement workflow it is good at. The webhook bo
 and the label mapping (`alertname=zabbix:<trigger>`, `severity`, `instance`) are in
 `docs/04-alerting-and-escalation.md`.
 
-## Verification status
+## What has not been run here
 
 | Check | Status |
 |---|---|
-| `docker compose config` (all four services) | passing |
-| `zabbix_server.conf` keys checked against Zabbix 7.0's documented set | passing |
 | template/host onboarding YAML + scripts | shellcheck clean |
 | Containers started | **not executed** — Docker Hub is unreachable from the authoring environment (`registry-1.docker.io` → 403), and the Zabbix images are only published there. `make status` is the first command to run on a real host. |
 

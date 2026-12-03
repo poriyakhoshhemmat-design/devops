@@ -37,12 +37,15 @@ gcp/
 Same honesty as `aws/`: no credentials exist in this environment, and **nothing has been
 applied to a project**.
 
-| Gate | What it proves |
+| Command | What it tells you |
 |---|---|
 | `tofu init -backend=false && tofu validate` | the modules and composition are type-correct against the real `google` provider |
 | `tofu fmt -check -recursive` | canonical formatting |
-| `scripts/check-org-policies.py` | every org policy constraint is a real constraint name, has an `enforce`/`dryRun` value, and none of the "should be enforced" ones is shipping in `dryRun` |
 | `scripts/preflight.sh` | exits **2** when `gcloud` or credentials are absent, after printing the checks it could not run |
+
+The org policies themselves can only be checked by applying them — the failure mode is a
+constraint id that does not exist for your org, and `gcloud resource-manager org-policies
+describe` is the thing that answers it.
 
 ## Order of operations
 

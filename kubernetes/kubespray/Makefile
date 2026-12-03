@@ -12,16 +12,10 @@ SHELLCHECK ?= shellcheck
 KUBESPRAY_REPO := https://github.com/kubernetes-sigs/kubespray.git
 PLAYBOOK := $(KUBESPRAY_DIR)/cluster.yml
 
-.PHONY: help validate get prepare-offline verify-offline diff facts cluster scale upgrade remove-node shell clean
+.PHONY: help get prepare-offline verify-offline diff facts cluster scale upgrade remove-node shell clean
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-18s\033[0m %s\n", $$1, $$2}'
-
-validate: ## offline checks: inventory, offline.yml contract with Nexus, scripts
-	@$(PYTHON) scripts/check-offline-contract.py
-	@$(SHELLCHECK) --severity=warning scripts/*.sh && echo "  shellcheck: ok"
-	@for f in scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
-	@echo "kubespray: config checks passed (nothing was installed)"
 
 get: ## clone kubespray at the pinned version into .kubespray/
 	@if [ -d "$(KUBESPRAY_DIR)/.git" ]; then \

@@ -91,7 +91,6 @@ this directory:
 
 ```bash
 make audit          # read-only health report: cluster, quorum, ceph, storages, backup age
-make validate       # config sanity + shellcheck, no cluster needed
 ```
 
 `scripts/cluster-audit.sh` prints one paste-able report: `pvecm status`,
@@ -106,8 +105,7 @@ Nothing in it changes state.
 - **No hardware or price sizing.** Capacity is expressed in raw → usable GiB with
   replication and parity factors, and in behaviour (IOPS vs throughput), because
   those are the numbers that decide the design.
-- **Not executed against a real cluster here.** What does run: config parsing,
-  `shellcheck`, and the scripts' dry-run paths (`make validate`). The runbooks
-  mark every destructive command.
+- **Not executed against a real cluster here.** The configs are the artefact; the runbooks
+  mark every destructive command with the confirmation it needs.
 - **Version assumptions:** Proxmox VE 8.x (Debian 12), Ceph Quincy/Reef as shipped
   by PVE, PBS 3.x. Major-version differences are called out where they matter.

@@ -93,7 +93,6 @@ trusts.
 
 | Upstream | What still works | What does not | Action |
 |---|---|---|---|
-| Maven Central down | all cached artifacts, all hosted | new coordinates | nothing for an hour; CI stays green |
 | npmjs down | cached packages | new packages, `npm audit` | do not bypass the proxy — wait, or use the documented override |
 | PyPI down | cached wheels | new packages | same |
 | Docker Hub down | cached images | new base images | same; base images should be pinned and cached anyway |

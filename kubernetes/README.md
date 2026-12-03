@@ -99,19 +99,18 @@ make apply OVERLAY=staging
 touches anything, applies the CNI itself (the node stays NotReady until it does), and
 prints join commands with a fresh token rather than the placeholder in the file.
 
-## Verify
+## Before you apply
 
 ```bash
-make validate              # yaml + kustomize render + kubeconform -strict
-make -C kubeadm validate   # kubeadm config validate + audit policy + shellcheck
 make diff OVERLAY=prod     # server-side diff, no apply
+kustomize build manifests/security | kubeconform -strict -kubernetes-version 1.31.0 -
+kubeadm config validate --config kubeadm/config/init-config.yaml
 ```
 
-`make validate` is the gate CI runs: rendered overlays are schema-checked against
-Kubernetes 1.31 with `kubeconform -strict`, so a typo in `securityContext` or a missing
-`selector` fails before it reaches a cluster. `make -C kubeadm validate` is stricter where
-it counts — `kubeadm config validate` rejects a field renamed between config versions,
-which is exactly what a copied config contains.
+Two checks worth the ten seconds they cost: `kustomize build` piped into `kubeconform
+-strict` catches a typo in `securityContext` or a missing `selector` before the API server
+does, and `kubeadm config validate` rejects a field renamed between config versions — which
+is exactly what a copied config contains.
 
 ## Security defaults, not options
 

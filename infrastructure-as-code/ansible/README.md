@@ -59,7 +59,7 @@ Per-host in `inventory/hosts.yml`: `install_kubernetes`, `install_docker`,
 - **`make check` asserts regressions**, not just reports them: swap must stay off,
   ufw must stay active, sshd must refuse password auth.
 
-## Verification status
+## What has not been run here
 
 `ansible-playbook --syntax-check` passes for all seven playbooks, from the
 monorepo root and from this directory. A real run needs reachable hosts — use

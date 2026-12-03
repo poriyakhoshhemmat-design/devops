@@ -36,9 +36,9 @@ Good: the escape hatch exists. If kubespray's assumptions (supported distro, a p
 CNI, clean hosts) do not hold, there is a path that does not require forking it.
 
 Bad: **the offline contract is maintained twice** — `kubernetes/kubespray/inventory/prod/group_vars/all/offline.yml`
-and `kubernetes/kubeadm/config/containerd.toml`. `check-offline-contract.py` asserts the kubespray side
-against Nexus and nginx; the kubeadm side is checked by `00-preflight.sh` and the
-`containerd.toml` grep for `SystemdCgroup` and a Nexus sandbox image. Two checks, one
+and `kubernetes/kubeadm/config/containerd.toml`. The kubespray side names five Nexus repos and
+the kubeadm side names five mirrors, and they must agree with nginx; `00-preflight.sh` checks
+the kubeadm side at install time (`SystemdCgroup` and a Nexus sandbox image). Two places, one
 contract — acceptable, but not free.
 
 Bad: readers may pick the wrong one. `kubernetes/README.md` opens with which to run and why

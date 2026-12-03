@@ -7,7 +7,7 @@
 #
 # Consequence: existing metadata keys stop working at the next login. Apply this in dryRun
 # first (change `enforce: true` to `enforce: false` + `dryRun: true`), read the violations,
-# then enforce. That ordering is what scripts/check-org-policies.py exists to enforce.
+# then enforce - with a date, or "dryRun" becomes the permanent state.
 name: organizations/000000000000/policies/compute.requireOsLogin
 spec:
   rules:

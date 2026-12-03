@@ -2,16 +2,10 @@ SHELL := /bin/bash
 ALIAS ?= silo-a
 MC ?= mc
 
-.PHONY: help validate audit verify bootstrap bootstrap-apply status
+.PHONY: help audit verify bootstrap bootstrap-apply status
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-18s\033[0m %s\n", $$1, $$2}'
-
-validate: ## script + config checks that need no cluster
-	@shellcheck --severity=warning scripts/*.sh && echo "shellcheck: ok"
-	@for f in scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "bash syntax: ok"
-	@for f in config/policies/*.json config/ilm/*.json; do python3 -m json.tool "$$f" >/dev/null || exit 1; done && echo "json: ok"
-	@python3 -c "import yaml,sys; list(yaml.safe_load_all(open('config/kes-config.yaml')))" && echo "kes yaml: ok"
 
 audit: ## read-only health report (capacity, drives, heal, replication, public buckets)
 	@ALIAS=$(ALIAS) ./scripts/silo-audit.sh

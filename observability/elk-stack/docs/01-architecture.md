@@ -90,7 +90,6 @@ a two-step: clear the read-only block, then free space before the block returns.
 | availability | none: the node is the SPOF | replicas + `discovery.seed_hosts` |
 | master election | n/a (`discovery.type: single-node`) | 3 dedicated master-eligible nodes, quorum 2 |
 | shard allocation | everything local | awareness attributes (`zone`, `site`) so a replica never sits with its primary |
-| upgrades | downtime | rolling restart, one node at a time, wait for green between |
 | split brain | impossible | possible if `minimum_master_nodes` is wrong — the classic outage |
 
 The honest position for this repository: one node is a **lab/production-small** design,

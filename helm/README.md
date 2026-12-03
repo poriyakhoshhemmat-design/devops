@@ -9,7 +9,6 @@ nobody upgrades.
 helm/
 ├── helmfile.yaml            every release, pinned, ordered, one `helmfile apply`
 ├── environments/prod/       the overlay every release inherits (registry, tags, tolerations)
-├── scripts/check-charts.py  structural checks that run without a cluster
 └── charts/<name>/{values.yaml,README.md}
 ```
 
@@ -57,9 +56,9 @@ therefore overrides its image registry:
 | `registry.k8s.io/...` | `nexus.lab.internal:5001` | pause, metrics-server |
 
 Charts spell this differently (`global.imageRegistry`, `image.registry`,
-`image.repository` with a full path). `scripts/check-charts.py` asserts every
-`values.yaml` contains a `nexus.lab.internal` reference, so a chart added without the
-override fails the check instead of pulling from the internet at deploy time.
+`image.repository` with a full path), which is why every values file names the registry
+explicitly instead of relying on the overlay: a chart added without the override pulls from
+the internet at deploy time, and on an air-gapped cluster that is a 20-minute timeout.
 
 ## Ordering, because some releases are load-bearing
 

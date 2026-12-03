@@ -15,7 +15,6 @@ make init      # init provider (bpg/proxmox), no backend
 make plan
 make apply
 make output    # hostname -> address, in inventory shape
-make validate  # init -backend=false + validate (no credentials needed)
 make fmt       # canonical formatting
 ```
 
@@ -62,11 +61,11 @@ lab becomes a machine-specific pet.
 Never commit: `*.tfstate`, `*.tfvars` (only `*.tfvars.example` is tracked),
 `.terraform/`. All four are gitignored.
 
-## Validation
+## Checking the config
 
 ```bash
-make validate   # tofu init -backend=false && tofu validate
-make fmt        # tofu fmt -recursive
+tofu init -backend=false && tofu validate   # needs the provider, not credentials
+tofu fmt -recursive                         # canonical formatting
 ```
 
 `tofu validate` type-checks every variable, resource attribute and module output

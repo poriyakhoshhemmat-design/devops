@@ -79,17 +79,17 @@ filebeat ──(parsed by processors)──────────────�
 This stack ships the first topology, because it is the one that survives a log format
 change: the pipeline is one file in git, and Filebeat stays dumb.
 
-## Verification status
+## What has not been run
 
-| Check | Status |
-|---|---|
-| `docker compose config` (all four services) | passing |
-| ILM policy + index template JSON structurally validated | passing (`scripts/check-configs.py`) |
-| Logstash pipeline structure (sections, braces, ECS fields) | passing |
-| Containers started | **not executed** — `docker.elastic.co` is unreachable from the authoring environment (TCP timeout on 34.56.16.77:443), so no image could be pulled. The first command on a real host is `make up && make status`. |
+The stack has **never been started**: `docker.elastic.co` is unreachable from the environment
+this was written in (TCP timeout on 34.56.16.77:443), so no image could be pulled. Everything
+below the config is review, not observation.
 
-Stated plainly rather than papered over: a screenshot of a green cluster I never
-started would be worse than this table.
+What that means in practice: the ILM policy, the index template and the pipeline are written
+from the documented field names, and the first thing to check on a real host is whether
+Filebeat's ECS mapping produces the field names the pipeline expects — that is where a
+copy-pasted config usually breaks, and it breaks silently, into a `_grokparsefailure` tag
+nobody is alerting on.
 
 ## Licence
 

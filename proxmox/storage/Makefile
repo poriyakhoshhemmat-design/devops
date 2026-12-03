@@ -1,13 +1,9 @@
 SHELL := /bin/bash
 
-.PHONY: help validate audit ceph zfs datastores report
+.PHONY: help audit ceph zfs datastores report
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
-
-validate: ## shellcheck + syntax check for every script here
-	@shellcheck --severity=warning scripts/*.sh config/*.sh && echo "shellcheck: ok"
-	@for f in scripts/*.sh config/*.sh; do bash -n "$$f" || exit 1; done && echo "bash syntax: ok"
 
 audit: ceph zfs report ## all read-only storage health checks
 

@@ -95,17 +95,15 @@ An exception without a date is a permanent policy change disguised as a temporar
 | Metric | Why it is the right one |
 |---|---|
 | median time-to-fix by severity | the only number that tracks risk reduction |
-| % of MRs passing security on first attempt | measures whether the gates are usable |
 | images deployed without a signature | should be 0 — the only supply-chain KPI that matters |
 | exceptions older than 90 days | debt with a security label |
 | DAST coverage of published endpoints | "we scanned the login page" is the usual gap |
 | ~~total open findings~~ | vanity: grows with code, shrinks with triage |
 
-## Verification status
+## What is not proven here
 
-| Check | Status |
+| Claim | Reality |
 |---|---|
-| `sast/` + `dast/` offline checks (shellcheck, structural, authorisation matrix) | passing — see each README |
-| `pipeline/` + `policy/` + `supply-chain/` + `secrets/` configs | structurally validated by `scripts/check-devsecops.py` |
-| A real end-to-end pipeline run | **not executed** here: no CI runner, no registry, no cluster. Every script prints its plan and refuses to pretend |
-| Cosign signing + Kyverno admission | documented and validated for shape; the `verifyImages` policy is untested against a live webhook — stated rather than implied |
+| A real end-to-end pipeline run | **not executed**: no CI runner, no registry, no cluster. Every script prints its plan and refuses to pretend |
+| Cosign signing + Kyverno admission | the policy shape is written down; `verifyImages` has never been evaluated by a live webhook |
+| The gate ladder itself | it is a design, not a measurement — the thresholds come from what each tool reports by default, not from an incident |

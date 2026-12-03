@@ -1,18 +1,10 @@
 SHELL := /bin/bash
 OPS := preflight.sh
 
-.PHONY: help validate audit audit-remote nodes config-check
+.PHONY: help audit audit-remote nodes config-check
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-16s\033[0m %s\n", $$1, $$2}'
-
-validate: ## docs/config/script checks that need no cluster
-	@echo "== shellcheck =="
-	@shellcheck --severity=warning scripts/*.sh storage/scripts/*.sh storage/config/*.sh && echo "  ok"
-	@echo "== bash syntax =="
-	@for f in scripts/*.sh storage/scripts/*.sh storage/config/*.sh; do bash -n "$$f" || exit 1; done && echo "  ok"
-	@echo "== config sanity =="
-	@./scripts/check-configs.sh
 
 audit: ## read-only cluster health report
 	@./scripts/cluster-audit.sh

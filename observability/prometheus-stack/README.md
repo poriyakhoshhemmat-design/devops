@@ -94,10 +94,10 @@ expired certificate silences "expiring soon".
 run first, and the usual causes. Alert annotations link straight to it via
 `runbook_url`.
 
-## Validation
+## Checking it
 
 ```
-make validate
+make up && make status
 ```
 
 - `docker compose config -q` — the Compose model resolves

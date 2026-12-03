@@ -34,8 +34,8 @@ path layout preserved:
 
 Good: the image path in a manifest is the upstream path with the host changed, so it is
 obvious where it came from. An unreachable proxy is diagnosable per-port. The five ports
-appear once in `containerd.toml`, once in nginx `stream`, once in `offline.yml` — and
-`check-offline-contract.py` asserts those three agree, because three copies of a table drift.
+appear once in `containerd.toml`, once in nginx `stream`, once in `offline.yml` — and three
+copies of a table drift, which is the price of the split.
 
 Bad: five listeners in nginx, five roles in Nexus, five ports to firewall and document. That
 is real configuration, not elegance.
@@ -54,5 +54,5 @@ the client and works).
 
 ## Related
 
-`nexus/docs/02-repository-layout.md` (the inventory), `kubernetes/kubeadm/docs/08-offline-nexus.md`
-(the five places an image URL comes from), `kubernetes/kubespray/scripts/check-offline-contract.py`.
+`nexus/docs/02-repository-layout.md` (the inventory) and
+`kubernetes/kubeadm/docs/08-offline-nexus.md` (the five places an image URL comes from).

@@ -132,7 +132,7 @@ a real assessment, scan the origin directly from inside the network.
 | triage | request/response pair from the JSON report, attached to the ticket |
 | scheduled | nightly full scan against staging inside the maintenance window |
 
-## Verification status
+## What has not been run here
 
 Plans and configs are validated as YAML/TSV and the script passes `shellcheck`; the
 automation plan's job types and parameter names are checked against ZAP 2.15's

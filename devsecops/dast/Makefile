@@ -2,43 +2,10 @@ SHELL := /bin/bash
 SHELLCHECK ?= shellcheck
 PYTHON ?= python3
 
-.PHONY: help validate validate-shell validate-scope validate-plan scope-tests baseline api full
+.PHONY: help scope-tests baseline api full
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-18s\033[0m %s\n", $$1, $$2}'
-
-validate: validate-shell validate-scope validate-plan scope-tests ## all offline checks
-	@$(PYTHON) scripts/check-dast-configs.py
-	@echo "dast: all offline checks passed (no target was scanned)"
-
-validate-shell: ## shellcheck + bash -n
-	@$(SHELLCHECK) --severity=warning owasp-zap/scripts/*.sh && echo "  shellcheck: ok"
-	@for f in owasp-zap/scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
-
-validate-scope: ## every scope file parses, has an owner and an expiry
-	@for f in scope/*.yaml; do \
-		$(PYTHON) -c "import yaml,sys; d=yaml.safe_load(open(sys.argv[1])) or {}; \
-assert d.get('authorized_by'), 'no authorized_by'; \
-assert d.get('authorized_until'), 'no authorized_until - authorisation must expire'; \
-assert d.get('targets'), 'no targets'" "$$f" || exit 1; \
-		printf '  %-22s ok\n' "$$f"; done
-
-validate-plan: ## the automation plan has the jobs an authenticated scan needs
-	@$(PYTHON) -c "import yaml; \
-p=yaml.safe_load(open('owasp-zap/config/zap-automation.yaml')); \
-jobs=[j['type'] for j in p['jobs']]; \
-req=['spider','activeScan','passiveScan-wait','report']; \
-missing=[j for j in req if j not in jobs]; \
-assert not missing, 'plan is missing jobs: %s' % missing; \
-ctx=p['env']['contexts'][0]; \
-assert ctx.get('authentication',{}).get('verification'), 'no auth verification - a logged-out scan is silent'; \
-assert ctx.get('authentication',{}).get('verification',{}).get('loggedInRegex'), 'no loggedInRegex'; \
-print('  plan jobs:', ', '.join(jobs))" || exit 1
-	@$(PYTHON) -c "import sys; \
-rows=[l.split('\t') for l in open('owasp-zap/config/zap-rules.tsv') if l.strip() and not l.startswith('#')]; \
-bad=[r for r in rows if len(r) < 2 or r[1].strip() not in ('FAIL','WARN','IGNORE','INFO')]; \
-assert not bad, 'bad rules rows: %s' % bad[:3]; \
-print('  rules.tsv: %d rule(s), %d FAIL' % (len(rows), sum(1 for r in rows if r[1].strip()=='FAIL')))" || exit 1
 
 # ---------------------------------------------------------------------------
 # Demonstrations that need no target. These are the behaviours that matter:

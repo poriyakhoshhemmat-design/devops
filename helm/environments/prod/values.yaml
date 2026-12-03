@@ -12,8 +12,9 @@ global:
   # The cluster has no route to the internet (kubernetes/kubespray). Every image comes
   # from the Nexus docker proxies; charts that honour `global.imageRegistry` (all
   # Bitnami charts, and anything using the common image helper) pick it up from here.
-  # First-party charts need the explicit `image.registry` override in their own values -
-  # scripts/check-charts.py asserts each values file names Nexus somewhere.
+  # First-party charts need the explicit `image.registry` override in their own values;
+  # a chart that only honours `global.imageRegistry` will otherwise pull from upstream, which
+  # on an air-gapped cluster is a 20-minute timeout, not an error.
   imageRegistry: "nexus.lab.internal:5005"
 
   # Pull secret materialised by External Secrets from Vault (see charts/external-secrets).

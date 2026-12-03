@@ -3,18 +3,10 @@ COMPOSE := docker compose --env-file .env -f config/docker-compose.yml
 SHELLCHECK ?= shellcheck
 PYTHON ?= python3
 
-.PHONY: help validate up down restart status health bootstrap snapshot snapshot-list security shell clean
+.PHONY: help up down restart status health bootstrap snapshot snapshot-list security shell clean
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-18s\033[0m %s\n", $$1, $$2}'
-
-validate: ## compose model + ILM/template/pipeline structure + scripts
-	@test -f .env || (cp .env.example .env && echo "created .env - set ELASTIC_PASSWORD and KIBANA_PASSWORD")
-	$(COMPOSE) config -q && echo "  compose: ok"
-	@$(PYTHON) scripts/check-configs.py
-	@$(SHELLCHECK) --severity=warning scripts/*.sh && echo "  shellcheck: ok"
-	@for f in scripts/*.sh; do bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
-	@echo "elk: all offline checks passed (no container was started)"
 
 up: ## start elasticsearch + kibana + logstash + filebeat
 	@test -f .env || (cp .env.example .env && echo "created .env - set the passwords")

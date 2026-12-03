@@ -84,13 +84,10 @@ connection string is a failover you will do by hand at 03:00.
 | [`galera-node-recovery.md`](../runbooks/galera-node-recovery.md) | kill a node, recover it with SST, handle the read-only cluster case |
 | [`restore-drill.md`](../runbooks/restore-drill.md) | dump → destroy → restore → verify row counts (both engines) |
 
-## Verification status
+## What has not been run here
 
 | Check | Status |
 |---|---|
-| `docker compose config` for both stacks (incl. the `proxy` profile) | passing |
-| `promtool check rules` on all 21 alert rules | passing (12 + 9) |
-| `shellcheck` on all scripts and the init hook | passing |
 | End-to-end run (containers up, replication streaming, SST observed) | **not executed** — Docker Hub is unreachable from the authoring environment (`registry-1.docker.io` → 403). Run `make pg-up && make pg-status` before trusting it, and file what breaks. |
 
 That last row is why the health-check scripts exist: the first thing you run after

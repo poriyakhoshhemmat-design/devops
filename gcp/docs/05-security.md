@@ -43,8 +43,8 @@ Four consequences that decide whether it is usable:
 2. **It applies to service accounts too.** A workload in another project calling the API from
    outside the perimeter fails, even though IAM allows it.
 3. **Dry-run mode first.** `dryRun` logs violations without blocking; a week of that gives you
-   the exception list for free (`scripts/check-org-policies.py` treats a critical control in
-   dryRun as a finding precisely because "we'll enforce it next sprint" is how it is forgotten).
+   the exception list for free. What it also does is let a critical control sit unenforced for
+   a quarter while the dashboard looks green — so put a date on the transition to `enforce`.
 4. **The perimeter is not a firewall.** It does not stop a VM inside the perimeter from
    exfiltrating over plain internet egress — that is Cloud NAT + firewall, or an egress policy.
 

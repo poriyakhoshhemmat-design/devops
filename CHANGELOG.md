@@ -8,6 +8,35 @@ The convention: every entry says what changed and, when it matters, **what it re
 
 ---
 
+## 2026-12 — the gates came out
+
+**Removed:** `.github/workflows/validate.yml`, `.gitlab-ci.yml`, `.pre-commit-config.yaml`, the
+fourteen checker scripts (`check-refs`, `check-charts`, `check-policies`, `check-org-policies`,
+`check-groovy`, the three `check-configs`, `check-devsecops`, `check-dast-configs`,
+`check-offline-contract`, `audit-terraform`, `check-kubeadm-configs`), every `make validate`
+target in the 21 Makefiles, `docs/verification.md`, and the "Proof it holds" column in the
+section table.
+
+**Why.** This is a template, not a product. It gets copied, cut down and pointed at a real
+environment, and the environment wins every argument — so a CI pipeline that proves the
+template is *internally consistent* is work spent on the version that is about to be replaced.
+The scaffolding had also grown into a second subject: a reader arriving for the Postgres
+failover drill met a verification ledger first.
+
+**What replaced it.** The configs, the explanations and the runbooks stay exactly as they
+were; the honesty stays too, as prose. Where a section used to say "gate: passing", it now says
+what has *not* been run here and why (`observability/elk-stack` still says the stack has never
+started; `nosql` still says the failover drills are documented, not executed). The failure
+notes in `docs/field-notes.md` keep the lesson and lose the "**Gate.**" line that pointed at a
+script which no longer exists.
+
+**What was lost, plainly.** Nothing now fails when a rename leaves a dead link, when a chart
+pin drifts, or when a secret is about to be committed. If any of that matters again, the
+`.pre-commit-config.yaml` with gitleaks is eight lines and
+`devsecops/secrets/` still has the config to feed it.
+
+---
+
 ## 2026-12-02
 
 ### Added — the gates that make the claims true

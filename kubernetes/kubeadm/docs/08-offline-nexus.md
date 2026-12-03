@@ -37,8 +37,10 @@ Path layout is preserved (a Docker registry proxy concatenates), so
 **Why one endpoint per upstream instead of a single "docker proxy":** the path layouts are
 incompatible (`docker.io/library/nginx` vs `registry.k8s.io/kube-apiserver`), and a proxy
 that rewrites paths is a proxy with a rule nobody can see in `kubectl describe pod`. Nexus
-`nexus/docs/02-repository-layout.md` has the full table; `kubernetes/kubespray`'s
-`check-offline-contract.py` asserts inventory ↔ Nexus ↔ nginx agree on all of them.
+`nexus/docs/02-repository-layout.md` has the full table. The same ports appear in
+`kubernetes/kubespray/inventory/prod/group_vars/all/offline.yml`, in the Nexus repository
+list and in the nginx `stream` block — keep the three in step, or an install dies at the CNI
+step with a `skopeo` error nobody expects.
 
 ## Warm the cache before you need it
 

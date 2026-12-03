@@ -83,11 +83,10 @@ docker compose down                          # data survives: it is a named volu
 Clusters:
 
 ```bash
-cd databases
+cd relational
 cp .env.example .env            # then change every password
 make pg-up && make pg-status             # primary :5432, replica :5433 (read-only)
 make galera-up && make galera-status     # bootstraps mariadb-0, then joins 1 and 2
-make validate                            # all eight stacks + promtool + shellcheck
 ```
 
 ## Backup rule for all of them

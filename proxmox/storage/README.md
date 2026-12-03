@@ -72,8 +72,7 @@ deleting data from a shell.
 ## Verification
 
 ```bash
-make validate     # shellcheck scripts, sanity-check the config templates
-make audit        # run the read-only health scripts (needs a cluster)
+make audit        # the read-only health scripts (needs a cluster)
 ```
 
 The scripts are read-only by design: they never `set` a Ceph flag, never `scrub`,

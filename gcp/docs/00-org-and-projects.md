@@ -54,7 +54,7 @@ Do not create projects by hand. The factory is code, and it does four things a h
 2. **Attaches a budget** — with thresholds at 80/100/150%, to a channel someone reads.
 3. **Applies labels** — `environment`, `owner`, `cost-center`, which the billing export needs.
 4. **Enforces the baseline org policies** — and fails the apply if a critical one is in
-   `dryRun` (that is what `scripts/check-org-policies.py` checks).
+   `dryRun`, because "we will enforce it next sprint" is how a control is forgotten.
 
 ```hcl
 module "project" {

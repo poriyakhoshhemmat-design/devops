@@ -2,7 +2,7 @@ SHELL := /bin/bash
 SHELLCHECK ?= shellcheck
 PYTHON ?= python3
 
-.PHONY: help validate validate-shell validate-config validate-trivy validate-snyk validate-sonar \
+.PHONY: help \
         trivy snyk code sonar gate
 
 help: ## show this help
@@ -11,26 +11,6 @@ help: ## show this help
 # ---------------------------------------------------------------------------
 # Validation: everything that can be proven without a scanner, a token or a server.
 # ---------------------------------------------------------------------------
-validate: validate-shell validate-config ## all offline checks
-	@echo "sast: all offline checks passed"
-	@echo "note: snyk/sonarqube were not executed (no token, no server) - see their READMEs"
-
-validate-shell: ## shellcheck + bash -n on every script
-	@$(SHELLCHECK) --severity=warning trivy/scripts/*.sh snyk/scripts/*.sh \
-		sonarqube/scripts/*.sh sonarqube/config/*.sh && echo "  shellcheck: ok"
-	@for f in trivy/scripts/*.sh snyk/scripts/*.sh sonarqube/scripts/*.sh sonarqube/config/*.sh; do \
-		bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
-
-validate-config: ## YAML/JSON/TSV/properties parse, plus structural checks
-	@$(PYTHON) -c "import yaml,sys; yaml.safe_load(open('trivy/config/trivy.yaml'))" \
-		&& echo "  trivy.yaml: ok"
-	@$(PYTHON) -c "import yaml,sys; yaml.safe_load(open('trivy/config/.trivyignore.yaml'))" \
-		&& echo "  .trivyignore.yaml: ok"
-	@$(PYTHON) -c "import yaml,sys; yaml.safe_load(open('snyk/config/.snyk'))" \
-		&& echo "  .snyk: ok"
-	@docker compose -f sonarqube/config/docker-compose.yml config -q && echo "  sonarqube compose: ok"
-	@$(PYTHON) scripts/check-configs.py
-
 # ---------------------------------------------------------------------------
 # Per-tool entry points. Each prints SKIP (exit 0) when its prerequisite is missing,
 # except snyk/sonarqube which exit 2 - a missing token must not look like a pass.

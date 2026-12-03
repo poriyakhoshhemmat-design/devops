@@ -91,7 +91,7 @@ sudo cat /var/lib/nexus/admin.password      # first-boot password, change it imm
    upstreams for proxies; hosted content and the database are the part that needs a
    backup and a restore drill.
 
-## Verification status
+## What has not been run here
 
 `shellcheck` + `bash -n` on the scripts, and the Groovy provisioning script is
 reviewed but **not executed** here (no Nexus instance in the authoring

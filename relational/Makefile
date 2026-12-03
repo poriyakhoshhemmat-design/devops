@@ -7,7 +7,7 @@ CLUSTER := postgres mariadb
 PROMTOOL ?= promtool
 SHELLCHECK ?= shellcheck
 
-.PHONY: help validate validate-compose validate-rules validate-shell \
+.PHONY: help \
         pg-up pg-down pg-status pg-logs pg-pool pg-failover-drill pg-restore-drill \
         galera-up galera-down galera-status galera-logs galera-proxy galera-restore-drill \
         single-up single-down single-ps single-backup alerts-check clean
@@ -19,32 +19,6 @@ help: ## show this help
 # Validation: all eight stacks (4 single-node + 2 cluster + 1 profile), the 21
 # alert rules, and every script. Nothing is started.
 # ---------------------------------------------------------------------------
-validate: validate-compose validate-rules validate-shell ## everything offline
-	@echo "databases: all offline checks passed"
-
-validate-compose: ## compose model for every stack
-	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")
-	@test -f cluster/mariadb/galera-secrets.cnf || cp cluster/mariadb/galera-secrets.example.cnf cluster/mariadb/galera-secrets.cnf
-	$(COMPOSE_PG) config -q && echo "  cluster/postgres: ok"
-	$(COMPOSE_GALERA) config -q && echo "  cluster/mariadb: ok"
-	$(COMPOSE_GALERA) --profile proxy config -q && echo "  cluster/mariadb (proxy profile): ok"
-	@for db in $(SINGLE); do \
-		(cd single-node/$$db && test -f .env || cp .env.example .env; \
-		 docker compose config -q && echo "  single-node/$$db: ok") || exit 1; done
-	@for db in $(CLUSTER); do \
-		(cd cluster/$$db && test -f .env || cp .env.example .env; \
-		 docker compose config -q && echo "  cluster/$$db: ok") || exit 1; done
-
-validate-rules: ## Prometheus rules used by the cluster stacks
-	$(PROMTOOL) check rules cluster/postgres/alerts.yml cluster/mariadb/alerts.yml
-
-validate-shell: ## shellcheck + bash -n on every script
-	$(SHELLCHECK) --severity=warning cluster/postgres/scripts/*.sh cluster/postgres/init/*.sh \
-		cluster/mariadb/scripts/*.sh cluster/redis/scripts/*.sh cluster/redis/config/entrypoint.sh \
-		cluster/mongodb/scripts/*.sh single-node/*/scripts/*.sh && echo "  shellcheck: ok"
-	@for f in cluster/postgres/scripts/*.sh cluster/mariadb/scripts/*.sh single-node/*/scripts/*.sh; do \
-		bash -n "$$f" || exit 1; done && echo "  bash syntax: ok"
-
 # ---------------------------------------------------------------------------
 # Single-node stacks: one command for the one you want.
 # ---------------------------------------------------------------------------

@@ -109,4 +109,4 @@ psql -h <new-endpoint> -c "select count(*), max(created_at) from orders;"
 ```
 
 Quarterly, written down, with the elapsed time. A backup that has never been restored is a
-hypothesis; `docs/verification.md` in the repository root is where honesty about that lives.
+hypothesis about RTO, and the quarterly drill is the only thing that turns it into a number.

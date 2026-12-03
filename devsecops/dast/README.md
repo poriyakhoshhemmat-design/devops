@@ -90,8 +90,6 @@ Identical severity/SLA table as SAST — [`../sast/docs/findings-policy.md`](../
 ## Quick start
 
 ```bash
-cd dast && make validate            # scripts + plans, no target needed
-
 # passive scan of a stack you own (docker required, 5 minutes)
 cd dast/owasp-zap
 ./scripts/zap-scan.sh --mode baseline --target http://localhost:8080 --scope scope/local.yaml
@@ -100,7 +98,7 @@ cd dast/owasp-zap
 ./scripts/zap-scan.sh --help
 ```
 
-## Verification status
+## What has not been run here
 
 `shellcheck` + `bash -n` on every script, YAML parse on every plan, and the ZAP
 automation plan is validated as YAML against the job types ZAP 2.15 understands. No

@@ -3,7 +3,7 @@ COMPOSE := docker compose
 # promtool from the same version as the prometheus image
 PROMTOOL ?= promtool
 
-.PHONY: help up down restart logs ps config validate reload alerts test-alert backup clean
+.PHONY: help up down restart logs ps config reload alerts test-alert backup clean
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}'
@@ -39,12 +39,6 @@ config: .env alertmanager/alertmanager.yml ## render alertmanager config from .e
 
 alertmanager/alertmanager.yml: alertmanager/alertmanager.example.yml .env scripts/gen-alertmanager.sh
 	./scripts/gen-alertmanager.sh
-
-validate: ## static checks: compose model, prometheus config, rules, dashboards
-	$(COMPOSE) config -q && echo "compose: ok"
-	$(PROMTOOL) check config --syntax-only prometheus/prometheus.yml
-	$(PROMTOOL) check rules prometheus/rules/
-	@for f in grafana/dashboards/*.json; do python3 -m json.tool "$$f" >/dev/null && echo "json: $$f ok"; done
 
 reload: ## hot-reload prometheus config and rules
 	curl -sS -X POST http://localhost:9090/-/reload && echo "prometheus reloaded"

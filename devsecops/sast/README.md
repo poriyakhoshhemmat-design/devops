@@ -67,9 +67,6 @@ but without it in the nightly report.
 ## Quick start
 
 ```bash
-# validate the configs and scripts without any scanner or server
-cd sast && make validate
-
 # per tool (see each README for prerequisites: SNYK_TOKEN, SONAR_TOKEN, docker)
 cd sast/trivy      && ./scripts/trivy-scan.sh fs ..            # real, no account needed
 cd sast/snyk       && ./scripts/snyk-scan.sh --mode test
@@ -79,7 +76,7 @@ cd sast/sonarqube  && docker compose -f config/docker-compose.yml up -d && ./scr
 `trivy` is the only one that runs with no account and no server, which is exactly
 why the pre-commit and MR gates default to it and the SaaS tools add depth on top.
 
-## Verification status
+## What has not been run here
 
 `shellcheck` + `bash -n` on every script, JSON/YAML parse on every config, and a real
 `trivy fs` run against this repository (documented in `trivy/README.md`). Snyk and

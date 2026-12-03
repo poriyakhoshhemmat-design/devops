@@ -7,17 +7,15 @@ matches why you are here — each is 3–6 files and about 20 minutes.
 
 ## The short version (~15 min)
 
-The four pages that answer "what is this, and is it real": `verification.md` (executed vs
-reviewed, per section), `field-notes.md` (what broke and what changed), the ADRs (the
-rejected options), and the changelog (what replaced what).
+Three pages answer "what is this, and what has it cost so far": `field-notes.md` (what broke and
+what changed), the ADRs (the options that were rejected), and the changelog (what replaced what).
 
 | # | File | What to look for |
 |---|---|---|
-| 1 | [`docs/verification.md`](verification.md) | the ledger: what was executed, what is only config review, what is blocked and why. Start here — it is the page that makes the rest trustworthy |
-| 2 | [`docs/field-notes.md`](field-notes.md) | 11 real failures from building this, each with the gate that now catches it |
-| 3 | [`docs/decisions/`](decisions/) | 8 decision records — especially 0002 (values-only Helm) and 0005 (stacked etcd): the rejected options are the content |
-| 4 | [`.gitlab-ci.yml`](../.gitlab-ci.yml) and [`.github/workflows/validate.yml`](../.github/workflows/validate.yml) | the gates actually run, with comments on why two are `allow-failure` |
-| 5 | [`kubernetes/README.md`](../kubernetes/README.md) → [`../kubernetes/kubeadm/docs/09-troubleshooting.md`](../kubernetes/kubeadm/docs/09-troubleshooting.md) | depth check: runbooks and failure modes, not feature lists |
+| 1 | [`docs/field-notes.md`](field-notes.md) | eleven real failures from building this, each with the fix that followed. Start here — a repo that only shows the finished state is a brochure |
+| 2 | [`docs/decisions/`](decisions/) | nine decision records — especially 0002 (values-only Helm) and 0005 (stacked etcd): the rejected options are the content |
+| 3 | [`CHANGELOG.md`](../CHANGELOG.md) | what each change replaced, including the renames that caused the 113 dead links |
+| 4 | [`kubernetes/README.md`](../kubernetes/README.md) → [`../kubernetes/kubeadm/docs/09-troubleshooting.md`](../kubernetes/kubeadm/docs/09-troubleshooting.md) | depth check: runbooks and failure modes, not feature lists |
 
 ---
 
@@ -60,7 +58,7 @@ Go to the runbook, not the design doc.
 | 1 | [`decisions/0003-nexus-one-proxy-per-upstream.md`](decisions/0003-nexus-one-proxy-per-upstream.md) | why five proxies and not one |
 | 2 | [`nexus/docs/02-repository-layout.md`](../nexus/docs/02-repository-layout.md) | the inventory: proxy vs hosted vs group |
 | 3 | [`kubernetes/../kubernetes/kubeadm/docs/08-offline-nexus.md`](../kubernetes/kubeadm/docs/08-offline-nexus.md) | the five separate places an image URL comes from |
-| 4 | [`kubernetes/kubespray/inventory/prod/group_vars/all/offline.yml`](../kubernetes/kubespray/inventory/prod/group_vars/all/offline.yml) | every URL and image redirected, and `check-offline-contract.py` proving the three tables agree |
+| 4 | [`kubernetes/kubespray/inventory/prod/group_vars/all/offline.yml`](../kubernetes/kubespray/inventory/prod/group_vars/all/offline.yml) | every URL and image redirected — keep the five `*_image_repo` ports in step with the Nexus inventory and the nginx listeners |
 
 ---
 
@@ -90,12 +88,13 @@ Go to the runbook, not the design doc.
 
 ---
 
-## "I just want to run the checks" (~2 min)
+## "I just want to read the configs" (~2 min)
+
+There is no test suite to run here — it is a template, not a product. The two commands worth
+knowing are the ones that read a config with the tool that will actually consume it:
 
 ```bash
-python3 scripts/check-refs.py                  # 417 doc references
-shellcheck -S warning $(git ls-files '*.sh')   # 54 scripts
-helm/scripts/check-charts.py                   # 13 releases: pins, ordering, registry
-kubeadm config validate --config kubernetes/kubeadm/config/init-config.yaml
-kubeconform -strict -kubernetes-version 1.31.0 kubernetes/manifests/*/*.yaml
+kubeadm config validate --config kubernetes/kubeadm/config/init-config.yaml   # needs the binary
+helm template kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+  --version 66.2.1 -f helm/charts/kube-prometheus-stack/values.yaml          # needs network
 ```

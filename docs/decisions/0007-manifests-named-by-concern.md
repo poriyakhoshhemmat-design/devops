@@ -40,9 +40,8 @@ than the numbering ever was — the numbering silently asserted an order that wa
 (five of nine are order-free).
 
 Bad: the rename broke links in 11 files, including three READMEs outside the Kubernetes
-section. That was caught by reading, not by a gate — which is precisely what
-`scripts/check-refs.py` and `docs:references` in CI now exist to prevent (see
-`docs/field-notes.md` #11).
+section, and that was caught by reading them later. If you rename a directory, grep the
+markdown for the old name before you push (see `docs/field-notes.md` #11).
 
 Bad: "manifests" is generic. In a repo with manifests for proxmox, Nexus and Velero, the
 path `kubernetes/manifests/` is unambiguous only because of its parent. Acceptable.

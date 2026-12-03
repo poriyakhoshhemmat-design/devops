@@ -102,7 +102,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now silo
 ./scripts/silo-verify-replication.sh --samples 50
 ```
 
-## Verification status
+## What has not been run here
 
 The scripts are `shellcheck`-clean, `bash -n`-clean, and `silo-bootstrap.sh`
 prints every action in `--dry-run` without credentials. Nothing here was run

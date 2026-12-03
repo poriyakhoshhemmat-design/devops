@@ -171,9 +171,8 @@ releases:
   #
   # The chart version is pinned exactly, but it was NOT rendered when this was written:
   # charts.bitnami.com is unreachable from the authoring environment - the same block that
-  # left `redis` unrendered. Both are structurally checked by check-charts.py; neither has had
-  # its values.schema.json exercised, and docs/verification.md says so instead of implying
-  # otherwise.
+  # left `redis` unrendered. Run `helm template` against the real chart once you have network:
+  # it is the only thing that checks these keys against the chart's values.schema.json.
   - name: mongodb
     namespace: mongodb
     chart: bitnami/mongodb

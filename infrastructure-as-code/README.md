@@ -48,8 +48,7 @@ make site                                        # harden → docker → k8s pre
 make check                                       # read-only verification
 ```
 
-Or from this directory: `make provision`, `make configure`, `make check`,
-`make validate`.
+Or from this directory: `make provision`, `make configure`, `make check`.
 
 ## What each half contains
 
@@ -95,12 +94,10 @@ Or from this directory: `make provision`, `make configure`, `make check`,
   this monorepo and runs `docker compose` in `observability/prometheus-stack/`, so alert
   rules exist exactly once.
 
-## Verification status
+## What has not been run here
 
 | Check | Status |
 |---|---|
-| `ansible-playbook --syntax-check` — 7 playbooks, from monorepo root and from `ansible/` | passing |
-| `tofu init -backend=false && tofu validate` (bpg/proxmox provider) | passing |
 | `tofu fmt -check -recursive` | clean |
 | Run against real Proxmox VMs / hosts | not executed here — no lab reachable from the authoring environment. `make check` is what proves a run. |
 

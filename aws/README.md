@@ -39,27 +39,25 @@ aws/
 | [07-reliability](docs/07-reliability.md) | RTO/RPO, multi-AZ vs multi-region, what actually fails over |
 | [08-troubleshooting](docs/08-troubleshooting.md) | 403 on S3 with a correct policy, and eight other real ones |
 
-## What is executable here
+## What you can check without an account
 
 No AWS credentials exist in the environment this was written in, and **nothing in this
 directory has been applied to an account**. That is stated rather than implied:
 
-| Gate | What it proves |
+| Command | What it tells you |
 |---|---|
 | `tofu init -backend=false && tofu validate` | the modules and the composition are type-correct against the real AWS provider — this is the check that catches a wrong attribute name or a missing required argument |
 | `tofu fmt -check -recursive` | canonical formatting, i.e. a diff that contains only intent |
-| `scripts/check-policies.py` | every SCP/IAM/bucket policy is valid JSON **and** carries the properties that matter: explicit `Deny` with a `Principal`, no `Allow` with `Action: "*"` on `Resource: "*"`, a `Sid` on every statement, and no `NotAction` (which is how a deny becomes a hole) |
-| `scripts/audit-terraform.sh` | static foot-gun audit: a NAT gateway per AZ, a public CIDR of `0.0.0.0/0` on a data route, a bucket without `prevent_destroy`, a missing tag block |
 | `scripts/preflight.sh` | exits **2** with a reason when the AWS CLI or credentials are absent — it never reports "ok" without having asked AWS something |
 
 What none of that proves: that the design is right for your account, that the quotas hold,
 or that a restore works. `docs/04-data.md` ends with the only test that answers the last one.
 
-**The policy gate classifies the document before applying rules.** SCPs have no `Principal`,
-trust policies have no `Resource` (the role *is* the resource), a permissions boundary has no
-`Principal`. Reading them uniformly produced four false findings, which is how a gate starts
-being ignored — `check-policies.py` now branches on the document type, and a deliberately
-injected `NotAction` deny (without a region condition) still fails it.
+**The policy files are read by four different services, and they do not take the same shape.**
+An SCP has no `Principal`, a trust policy has no `Resource` (the role *is* the resource), a
+permissions boundary has no `Principal` either, and a bucket policy can deny by `NotAction`.
+Write each one for the reader that will evaluate it — a policy written for the wrong document
+type is valid JSON that does nothing.
 
 ## Order of operations (first account)
 

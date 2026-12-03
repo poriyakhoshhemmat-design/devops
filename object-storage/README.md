@@ -82,11 +82,8 @@ Then add a row to the table above and a `validate-<name>` target to the root `Ma
 The README's verification table must state honestly which parts were executed — a stack
 that has never been started is labelled as such, not illustrated with invented output.
 
-## Verification status
+## What has not been run here
 
 | Check | Status |
 |---|---|
-| `silo/` scripts: `shellcheck` + `bash -n` | passing |
-| `silo/` bucket policies, ILM rules, KES config: JSON/YAML parse | passing |
-| `silo-bootstrap.sh --dry-run` | passing (prints the exact calls it would make) |
 | A running silo cluster | **not executed** — no object-storage node exists in the authoring environment; the README says so instead of showing a fabricated `mc admin info` |

@@ -129,7 +129,7 @@ allowlist`.
 | coverage 0% | report path wrong or tests not run before the scan | run tests first, verify the file exists |
 | analysis takes 20 min | `sonar.sources` includes `node_modules` | exclusions, and `sonar.scm.disabled=false` for accurate blame |
 
-## Verification status
+## What has not been run here
 
 The configs and scripts here are validated structurally (`shellcheck`, compose config,
 properties parse). The compose stack was **not** started in this environment and no

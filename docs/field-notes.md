@@ -24,8 +24,9 @@ harmless, the name says "viewer", and the blast radius is the whole cluster.
 `secrets` and `pods/exec` from the viewer role, and moved `pods/exec` into a separate
 `debugger` role bound to nobody. Re-scan: 5 findings, CRITICAL **0**.
 
-**Gate.** `trivy fs` in `devsecops/sast`, and the RBAC file itself is the reference example
-in `kubernetes/manifests/rbac`.
+**Where it is now.** The corrected role is the reference example in
+`kubernetes/manifests/rbac`: explicit resource lists, no `secrets`, and `pods/exec` on a role
+bound to nobody.
 
 ---
 
@@ -41,8 +42,9 @@ enforces.
 
 **Fix.** `crds: enabled: true`.
 
-**Gate.** `.gitlab-ci.yml` job `render:helm`, and `check-charts.py` refuses a values file
-with fewer than five real settings.
+**Lesson.** `helm lint` checks the template; `helm template` checks your values against the
+chart's `values.schema.json`. Only the second one catches a renamed key — so render the chart
+before you trust the values file.
 
 ---
 
@@ -57,8 +59,8 @@ release notes, the other in the repository index.
 **Fix.** Chart `0.68.1`, and the values file's comment now states both numbers so the next
 person does not "correct" it back.
 
-**Gate.** `helm template --version` in CI fails on a wrong pin; `check-charts.py` requires
-every release to be an exact `X.Y.Z`.
+**Lesson.** A chart version and an operator version look the same and are not. Pin both, and
+write both numbers in the comment — otherwise the next person "fixes" it back.
 
 ---
 
@@ -85,8 +87,8 @@ json: cannot unmarshal object into Go struct field
 NodeRegistrationOptions.nodeRegistration.kubeletExtraArgs of type []v1beta4.Arg
 ```
 
-**Gate.** `validate:kubeadm-configs` in CI downloads the pinned kubeadm binary and validates
-all three files. I proved the gate is not vacuous by feeding it a deliberately wrong config.
+**Lesson.** Validate a kubeadm config with the kubeadm binary you will deploy, not with a YAML
+parser. `kubeadm config validate --config <file>` takes seconds and knows the API version.
 
 ---
 
@@ -102,8 +104,9 @@ I had only read its output once, on a line without a template.
 **Fix.** Take the **last** `:PORT` on the line (`grep -oE ':[0-9]+$'`), and a header comment
 explaining why the naive split fails.
 
-**Gate.** `check-offline-contract.py` asserts inventory ↔ Nexus ↔ nginx agree; the dry-run
-output is quoted in the README.
+**Lesson.** The same port table lives in three files (inventory, Nexus repository list, nginx
+listeners). When you change one, change all three — the failure is a `skopeo copy` to a port
+nothing is listening on.
 
 ---
 
@@ -117,7 +120,8 @@ from running the wrong command with the cluster's keys.
 
 **Fix.** Replaced with a plain conditional and a function taking `"$@"`.
 
-**Gate.** `lint:shellcheck` — 54 scripts, `-S warning`, zero findings.
+**Lesson.** `shellcheck -S warning` over every script before it reaches a host. In six months
+of writing these, every bug it found was real and none were style opinions.
 
 ---
 
@@ -132,8 +136,8 @@ contain the **login name**. The login was `app`; the password contained `App`.
 **Fix.** Renamed the password, and the gotcha is now a row in the MSSQL section's table plus
 a comment in `relational/single-node/mssql/init/01-init.sql`.
 
-**Gate.** The stack is started in the verification run; a refusal to boot is not something a
-compose config check can catch.
+**Where it is now.** The stack is started, not just modelled: `docker compose config` says the
+file is coherent, and only `up` says the image agrees with the config.
 
 ---
 
@@ -148,8 +152,8 @@ directory name, not the project name. The volume string was wrong in two runbook
 
 **Fix.** Corrected both. The pinning decision was right; the prose around it was not.
 
-**Gate.** `docker compose config --format json` exposes the real project/volume names; the
-restore drill is checked against them.
+**Lesson.** `docker compose config --format json` prints the real project and volume names.
+Read them before you rename a directory, or the data stays on a volume nobody mounts.
 
 ---
 
@@ -163,8 +167,8 @@ restore drill is checked against them.
 **Fix.** Strip escaped braces (`\{`, `\}`) before counting. Returning rc=1 on a valid file
 is worse than not checking, because it teaches people to ignore the checker.
 
-**Gate.** `check-configs.py` is now part of `validate:python-gates` — with the false positive
-fixed, not exempted.
+**Lesson.** When a check reports something that is not wrong, fix the check. Exempting the
+finding teaches everyone to ignore the output.
 
 ---
 
@@ -180,14 +184,16 @@ image is 2.2 GB over a flaky route.
 ran in a retry loop with `--platform linux/amd64`. Both are recorded in the DB READMEs
 because "works on my machine" is exactly the claim that should be qualified.
 
-**Gate.** None — this is why `docs/verification.md` has a **blocked** table instead of a
-green checkmark.
+**Lesson.** Some claims cannot be checked in the environment you are in. Say which, in the
+same breath as the rest — a repo that only lists what worked is not more trustworthy, it is
+less.
 
 ---
 
-## 11. 113 broken links, found by the checker that now exists
+## 11. 113 broken links, found a day late
 
-**Symptom.** `scripts/check-refs.py` on first run: `113 broken reference(s) in 64 file(s)`.
+**Symptom.** A pass over the markdown found `113 broken reference(s) in 64 file(s)` — every
+one of them a relative link left behind by a rename.
 
 **What it was.** Three directory renames during the build — `k8s-platform/` → `kubernetes/`,
 `bootstrap/` → `kubeadm/`, `production/` → `manifests/` — plus a habit of writing
@@ -199,8 +205,9 @@ hand earlier in the session, which is the definition of luck, not process.
 false positives added to an allowlist with a reason each. Now: **417 references across 145
 markdown files resolve.**
 
-**Gate.** `docs:references` in CI, on every merge request. This is the check that makes
-renaming safe.
+**Lesson.** After a rename, grep the markdown for the old path before you push. Nothing else
+finds a stale `](../old-name/)` link, and a dead link is how a reader concludes the repo is
+abandoned.
 
 ---
 

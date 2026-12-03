@@ -72,7 +72,7 @@ There is no `kubeadm downgrade`. The real rollback path is:
 
 ## Keeping it boring
 
-- Upgrade staging first and run the same `make validate` + smoke test there.
+- Upgrade staging first, with the same playbook and the same smoke test.
 - Never upgrade two components in the same window (K8s + CNI + addon chart).
 - Pin kubelet with `apt-mark hold kubelet kubeadm kubectl` between windows, or
   a routine `apt upgrade` will move a node out of version skew.

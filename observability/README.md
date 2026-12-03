@@ -73,12 +73,12 @@ infrastructure it owns (network, hardware, SNMP), Alertmanager is the single rou
 | zabbix | 8080 web (behind nginx), 10051 server trapper, 10050 agent |
 | elk-stack | 9200 Elasticsearch, 5601 Kibana, 5044 Beats→Logstash, 9600 Logstash API |
 
-## Verify each without deploying it
+## Checking the configs without deploying them
 
 ```bash
-cd observability/prometheus-stack && make validate   # compose + promtool (config + 20 rules) + dashboard JSON
-cd observability/zabbix         && make validate     # compose + templates YAML + shellcheck
-cd observability/elk-stack      && make validate     # compose + ILM/templates JSON + pipeline + shellcheck
+cd observability/prometheus-stack && make up && make status   # promtool check config + rules
+cd observability/zabbix         && docker compose config -q   # then make up
+cd observability/elk-stack      && docker compose config -q   # the stack itself has never been started here
 ```
 
 Each stack's README has a **verification status** table stating exactly what was

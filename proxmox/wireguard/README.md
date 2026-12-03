@@ -81,9 +81,10 @@ curl -sf http://10.50.0.41:9090/-/ready         # far-side Prometheus
    tunnel carries management, metrics and backups, and losing it must never page
    someone about quorum.
 
-## Verification status
+## What has not been run here
 
-`shellcheck` + `bash -n` on the three scripts and a static audit of the config
-templates run without any tunnel (`make validate`). The handshake figures in the
-docs are what `wg show` reports on a live link; no live tunnel was exercised in
-the environment this was written in.
+The handshake figures in the docs are what `wg show` reports on a live link. No live tunnel
+was exercised in the environment this was written in — the configs and the MTU arithmetic
+are the artefact, and the first thing to check on a real pair of sites is that the handshake
+happens at all (`wg show` says `latest handshake:` within a minute if the keys and endpoints
+are right).
