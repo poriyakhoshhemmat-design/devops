@@ -118,7 +118,7 @@ To be explicit about the two that are most often misread:
 
 | Layer | Options in this repo | Choose by |
 |---|---|---|
-| Orchestration | [`kubernetes/`](kubernetes) · [`databases/…/compose`](databases/single-node) · `ci-templates/deploy-swarm` | one team, a handful of services → Compose/Swarm. Multiple teams, CRDs, operators, RBAC boundaries → Kubernetes |
+| Orchestration | [`kubernetes/`](kubernetes) · [`databases/single-node/postgresql/docker-compose.yml`](databases/single-node/postgresql/docker-compose.yml) · [`ci-templates/templates/deploy-swarm`](ci-templates/templates/deploy-swarm) | one team, a handful of services → Compose/Swarm. Multiple teams, CRDs, operators, RBAC boundaries → Kubernetes |
 | Relational data | PostgreSQL (single or Patroni) · MariaDB (single or Galera) · MySQL · MSSQL | what the application already speaks, then: read scaling and streaming replication → PostgreSQL; synchronous multi-writer → Galera; an existing Windows/ERP stack → MSSQL |
 | Observability | Prometheus + Grafana · Zabbix · ELK | metrics and SLOs → Prometheus; hosts, SNMP and network gear → Zabbix; searchable long-retention logs → ELK. Running all three is a choice, not a requirement |
 | Secrets | Ansible-managed files · Vault + External Secrets | a single small host → Ansible. A cluster with many workloads and rotation → Vault |
